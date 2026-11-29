@@ -200,7 +200,10 @@ export const TreeNode = ({
                     type="button"
                     className="sb-icon-btn"
                     title={label}
-                    aria-label={label}
+                    aria-label={i18n.t(
+                      kind === 'note' ? 'sidebar.newNoteInFolder' : 'sidebar.newFolderInFolder',
+                      { folder: node.name },
+                    )}
                     onClick={(event) => {
                       event.stopPropagation()
                       onAction(kind === 'note' ? 'new-note-in' : 'new-folder-in', node)

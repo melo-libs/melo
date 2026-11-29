@@ -536,6 +536,8 @@ export const zhCN: LocaleDict = {
     references_one: '{{count}} 篇引用',
   },
   sidebar: {
+    newNoteInFolder: '在「{{folder}}」中新建笔记',
+    newFolderInFolder: '在「{{folder}}」中新建文件夹',
     searchWorkspace: '搜索工作区…',
     smartFolders: '智能文件夹',
     newSmartFolder: '新建智能文件夹',

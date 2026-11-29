@@ -579,6 +579,8 @@ export const en = {
     references_one: '{{count}} reference',
   },
   sidebar: {
+    newNoteInFolder: 'New note in {{folder}}',
+    newFolderInFolder: 'New folder in {{folder}}',
     searchWorkspace: 'Search workspace…',
     smartFolders: 'Smart Folders',
     newSmartFolder: 'New smart folder',

@@ -472,6 +472,8 @@
 }
 
 .tree-create-actions {
+  position: absolute;
+  right: 8px;
   display: inline-flex;
   flex: none;
   opacity: 0;
@@ -485,6 +487,7 @@
 }
 .tree-row:hover > .tree-create-actions,
 .tree-row:focus-within > .tree-create-actions {
+  position: static;
   opacity: 1;
   pointer-events: auto;
 }
