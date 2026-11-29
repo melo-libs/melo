@@ -54,7 +54,7 @@ const {
   cleanup: {
     pending: false,
     clearHistory: vi.fn(),
-    clearBackups: vi.fn(async (_owners: Set<string>) => {}),
+    clearBackups: vi.fn<(owners: Set<string>) => Promise<void>>().mockResolvedValue(undefined),
     owners: { images: new Set<string>(), backups: new Set<string>() },
   },
   historyMaintenance: vi.fn(async (work: () => Promise<void>) => work()),
@@ -179,6 +179,9 @@ vi.mock('../agent/agentService', () => ({
     suspend(reason = 'workspace') {
       this.pause(reason)
       return suspend()
+    }
+    assertAvailable() {
+      if (activity.suspensions.size) throw new Error('Agent workspace is closing')
     }
     pause(reason: string) {
       activity.suspensions.add(reason)
@@ -332,6 +335,7 @@ it('holds a single cross-window configuration mutation and releases it after val
     settingsSender,
   )
   await vi.waitFor(() => expect(reject).toBeTypeOf('function'))
+  expect(activity.suspensions.size).toBe(0)
   expect((await invoke({ action: 'set-access', provider: 'codex', access: 'native' })).error).toBe(
     'AGENT_CONFIGURATION_BUSY',
   )
@@ -340,6 +344,28 @@ it('holds a single cross-window configuration mutation and releases it after val
   expect(
     (await invoke({ action: 'set-access', provider: 'codex', access: 'native' })).success,
   ).toBe(true)
+})
+
+it('preserves a turn that starts during API verification and leaves the saved connection intact', async () => {
+  vi.mocked(testAgentApi).mockImplementationOnce(async () => {
+    expect(activity.suspensions.size).toBe(0)
+    activity.running = true
+  })
+  const result = await invoke(
+    {
+      action: 'configure',
+      provider: 'claude',
+      access: 'api',
+      apiService: 'deepseek',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      model: 'deepseek-flash',
+      apiKey: 'test-fixture',
+    },
+    settingsSender,
+  )
+  expect(result.error).toBe('AGENT_CONFIGURATION_BUSY')
+  expect(suspend).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
 })
 
 it('lets settings remove a key only while idle and publishes the changed profile', async () => {
@@ -373,8 +399,9 @@ it('rejects unsupported commands without exposing the validation schema', async 
 })
 
 it.each(['model', 'thought_level'] as const)(
-  'changes the native %s while holding its own configuration suspension',
+  'changes native %s for future turns while another conversation is running',
   async (category) => {
+    activity.running = true
     const result = await invoke({
       action: 'native-option',
       provider: 'codex',
@@ -383,6 +410,7 @@ it.each(['model', 'thought_level'] as const)(
     })
     expect(result.success).toBe(true)
     expect(nativeLoad).toHaveBeenCalledWith('codex', { category, value: 'fixture-option' })
+    expect(suspend).not.toHaveBeenCalled()
     expect(activity.suspensions.size).toBe(0)
   },
 )
@@ -390,8 +418,7 @@ it.each(['model', 'thought_level'] as const)(
 it.each(['workspace', 'window'])(
   'keeps the %s suspension effective during a native option change',
   async (reason) => {
-    // Closing can start while the configuration lock is draining idle runtimes.
-    suspend.mockImplementationOnce(() => suspendAgent(reason))
+    await suspendAgent(reason)
     expect(
       (
         await invoke({
@@ -410,7 +437,7 @@ it.each(['workspace', 'window'])(
   },
 )
 
-it('releases the native option lock after loading fails', async () => {
+it('allows retry after loading a native option fails', async () => {
   nativeLoad.mockRejectedValueOnce(new Error('native option unavailable'))
   const command = {
     action: 'native-option',

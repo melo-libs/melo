@@ -177,7 +177,6 @@ const CONFIGURATION_COMMANDS = new Set([
   'set-access',
   'remove-api-key',
   'configure',
-  'native-option',
   'select-provider',
   'provider',
 ])
@@ -207,7 +206,6 @@ function createController() {
     (query) => store.searchHistory(query),
     intake,
   )
-  let running = false
   const service = new AgentService(
     store,
     memory,
@@ -237,17 +235,11 @@ function createController() {
       },
       tools: (request) => startWorkspaceTools((signal) => workspace.operations(request, signal)),
     }),
-    (view) => {
-      getMainWindow()?.webContents.send(IpcChannels.OnAgentView, view)
-      const next = !['idle', 'error'].includes(view.status)
-      if (running !== next) {
-        running = next
-        notifySettings({ kind: 'running', value: next })
-      }
-    },
+    (view) => getMainWindow()?.webContents.send(IpcChannels.OnAgentView, view),
     suspensions,
     (id, conversationId, root) => workspace.undo(id, conversationId, root),
     (conversation, id, signal) => workspace.receiveAttachment(conversation, id, signal),
+    (value) => notifySettings({ kind: 'running', value }),
   )
   return {
     settings,
@@ -331,15 +323,17 @@ export function setupAgentIPC(): void {
       } = getController()
       if (CONFIGURATION_COMMANDS.has(command.action)) {
         if (configurationBusy || service.running) throw new Error('AGENT_CONFIGURATION_BUSY')
+        service.assertAvailable()
         configurationBusy = true
-        service.pause('configuration')
         notifySettings({ kind: 'configuration-busy', value: true })
         releaseConfiguration = () => {
           service.resume('configuration')
           configurationBusy = false
           notifySettings({ kind: 'configuration-busy', value: false })
         }
-        if (command.action !== 'configure') await service.suspend('configuration')
+        if (command.action === 'provider') suspensions.add('configuration')
+        if (command.action === 'set-access' || command.action === 'remove-api-key')
+          await service.suspend('configuration')
       }
       const root = activeWorkspaceRoot()
       if (
@@ -411,7 +405,8 @@ export function setupAgentIPC(): void {
         }
         case 'drop-attachments':
         case 'paste-attachments': {
-          if (suspensions.size || !root) throw new Error('Agent workspace is closing')
+          service.assertAvailable()
+          if (!root) throw new Error('Agent workspace is closing')
           const sources =
             command.action === 'drop-attachments' ? command.files : getClipboardFiles()
           // Read image bytes before awaiting file IO so another copy cannot replace this paste.
@@ -472,7 +467,6 @@ export function setupAgentIPC(): void {
           result = { attachment: intake.get(command.workspaceRoot, command.attachmentId) }
           break
         case 'prepare':
-          if (suspensions.size) throw new Error('Agent workspace is closing')
           await service.prepare(command.conversationId)
           result = {
             setup: await setup(service.open(command.conversationId).conversation.provider),
@@ -493,12 +487,7 @@ export function setupAgentIPC(): void {
         }
         case 'native-options':
         case 'native-option':
-          if (
-            [...suspensions].some(
-              (reason) => command.action !== 'native-option' || reason !== 'configuration',
-            )
-          )
-            throw new Error('Agent workspace is closing')
+          service.assertAvailable()
           await nativeModels.load(
             command.provider,
             command.action === 'native-option'
@@ -591,6 +580,9 @@ export function setupAgentIPC(): void {
             result = {}
             break
           }
+          // A conversation may have started while the credential was being verified.
+          service.assertAvailable()
+          if (service.running) throw new Error('AGENT_CONFIGURATION_BUSY')
           await service.suspend('configuration')
           settings.saveVerifiedApi(validated)
           result = { setup: await setup(command.provider) }

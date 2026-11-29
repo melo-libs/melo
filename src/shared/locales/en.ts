@@ -213,7 +213,9 @@ export const en = {
       AGENT_INVALID_COMMAND:
         'This request is not supported by the running Melo process. Restart Melo and try again.',
       AGENT_CONFIGURATION_BUSY:
-        'Finish the current task or settings change before changing this connection.',
+        'The agent or its connection settings are busy. Try again when the current operation finishes.',
+      AGENT_HISTORY_CLEANING:
+        'Conversation data is being cleared. Try again when cleanup finishes.',
       AGENT_HISTORY_BUSY: 'Stop the current task before clearing conversation data.',
       AGENT_DOWNLOAD_NETWORK: 'The download was interrupted. Check your connection and retry.',
       AGENT_DOWNLOAD_INTEGRITY: 'The downloaded file could not be verified. Please retry.',

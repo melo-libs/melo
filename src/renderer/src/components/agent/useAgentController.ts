@@ -77,7 +77,6 @@ export function useAgentController() {
     (setup?.configuration.access === 'native' && !setup.configuration.native
       ? preparation
       : { status: 'idle' })
-  const busy = commandBusy || configuring
   const submittedFiles = new Set(
     running
       ? view?.messages
@@ -127,7 +126,7 @@ export function useAgentController() {
     connected &&
     !!root &&
     !!view &&
-    !busy &&
+    !commandBusy &&
     !loading &&
     (setup?.configuration.access === 'api' || !!setup?.configuration.native)
   const canSend =
@@ -395,7 +394,7 @@ export function useAgentController() {
     setup: switchingProvider ? providerSwitch!.setup : displayedSetup,
     runtimeAvailable: !!setup?.runtimeAvailable,
     root,
-    busy: busy || switchingProvider,
+    busy: commandBusy || switchingProvider,
     loading,
     connectionChecking,
     modelLoad,

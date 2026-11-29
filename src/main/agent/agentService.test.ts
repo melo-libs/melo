@@ -60,7 +60,9 @@ describe('AgentService lifecycle', () => {
         }),
     )
     await vi.waitFor(() => expect(release).toBeTypeOf('function'))
-    expect(() => service.send(view.conversation.id, 'Another image', {})).toThrow('closing')
+    expect(() => service.send(view.conversation.id, 'Another image', {})).toThrow(
+      'AGENT_HISTORY_CLEANING',
+    )
     await expect(service.maintainHistory(clear)).rejects.toThrow('AGENT_HISTORY_BUSY')
     release()
     await cleaning
@@ -72,6 +74,39 @@ describe('AgentService lifecycle', () => {
         .some((message) => message.content === 'Generate an image'),
     ).toBe(true)
   })
+  it('announces idle only after the last concurrent turn finishes', async () => {
+    const notify = vi.fn()
+    service = new AgentService(
+      store,
+      memory,
+      factory,
+      () => {},
+      new Set(),
+      undefined,
+      undefined,
+      notify,
+    )
+    let finish!: () => void
+    prompt.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const a = service.create(root, 'claude')
+    const b = service.create(root, 'codex')
+    service.send(a.conversation.id, 'long', {})
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    service.send(b.conversation.id, 'short', {})
+    try {
+      await vi.waitFor(() => expect(b.status).toBe('idle'))
+      expect(notify.mock.calls).toEqual([[true]])
+    } finally {
+      finish()
+    }
+    await vi.waitFor(() => expect(notify.mock.calls).toEqual([[true], [false]]))
+  })
+
   it('publishes a fresh completion identity only for successful turns', async () => {
     const view = service.create(root, 'claude')
     service.send(view.conversation.id, 'Hello', {})
@@ -437,6 +472,7 @@ it('serializes undo with turns and waits for it before suspending the workspace'
   await vi.waitFor(() => expect(view.status).toBe('idle'))
   const undoing = service.undo(view.conversation.id, ['change'])
   await vi.waitFor(() => expect(undo).toHaveBeenCalledOnce())
+  await expect(service.maintainHistory(vi.fn())).rejects.toThrow('AGENT_HISTORY_BUSY')
   expect(() => service.send(view.conversation.id, 'Other', {})).toThrow('already running')
   await expect(service.undo(view.conversation.id, ['change'])).rejects.toThrow('current turn')
   let suspended = false

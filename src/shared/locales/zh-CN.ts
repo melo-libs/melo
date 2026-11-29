@@ -201,7 +201,8 @@ export const zhCN: LocaleDict = {
     },
     errors: {
       AGENT_INVALID_COMMAND: '当前 Melo 进程不支持这个请求，请重新启动 Melo 后重试。',
-      AGENT_CONFIGURATION_BUSY: '请先完成当前任务或设置修改，再更改连接。',
+      AGENT_CONFIGURATION_BUSY: 'Agent 正在执行任务或更改连接设置，请稍后重试。',
+      AGENT_HISTORY_CLEANING: '正在清理对话数据，请在清理完成后重试。',
       AGENT_HISTORY_BUSY: '请先停止当前任务，再清理对话数据。',
       AGENT_DOWNLOAD_NETWORK: '下载中断，请检查网络后重试。',
       AGENT_DOWNLOAD_INTEGRITY: '下载文件校验失败，请重试。',

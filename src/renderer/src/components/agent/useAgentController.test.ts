@@ -6,6 +6,7 @@ import type { AgentCommandResult, AgentSetup, AgentView, AgentProvider } from '@
 import { appStore } from '../../store/appStore'
 import {
   agentAccountsAtom,
+  agentConfigurationBusyAtom,
   agentCommand,
   agentSetupAtom,
   agentViewAtom,
@@ -30,6 +31,7 @@ vi.mock('../../store/agent', () => ({
   agentAccountsAtom: atom({ claude: { status: 'signed-out' }, codex: { status: 'signed-in' } }),
 }))
 afterEach(() => {
+  appStore.set(agentConfigurationBusyAtom, false)
   appStore.set(activeTabIdAtom, null)
   appStore.set(agentIntakeAtom, null)
   vi.clearAllMocks()
@@ -578,6 +580,9 @@ it('snapshots the active tab on every send while chat stays open, independently 
       })
       await vi.waitFor(() => expect(controller.busy).toBe(false))
     }
+    // A separate Settings window may be verifying new credentials during the next send.
+    flushSync(() => appStore.set(agentConfigurationBusyAtom, true))
+    expect(controller.ready).toBe(true)
     const attachments = [{ id: 'attachment', name: 'ticket.pdf', size: 10 }]
     flushSync(() => appStore.set(agentIntakeAtom, { workspaceRoot: '/notes', attachments }))
     appStore.set(activeTabIdAtom, '/notes/Inbox/report.pdf')
