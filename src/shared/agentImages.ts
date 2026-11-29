@@ -2,11 +2,25 @@ const IMAGE_EXTENSION = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i
 export const MAX_AGENT_IMAGE_BYTES = 20 * 1024 * 1024
 
 export type AgentImageSource =
+  | { kind: 'conversation'; conversationId: string; name: string }
   | { kind: 'remote'; url: string }
   | { kind: 'data'; url: string }
   | { kind: 'workspace'; path: string }
 
 export function agentImageSource(source: string): AgentImageSource | null {
+  const artifact =
+    /^melo-image:([a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12})\/([^/]+)$/i.exec(source)
+  if (artifact) {
+    let name: string
+    try {
+      name = decodeURIComponent(artifact[2])
+    } catch {
+      return null
+    }
+    return agentImageSource(encodeURIComponent(name))?.kind === 'workspace' && !/[\\/]/.test(name)
+      ? { kind: 'conversation', conversationId: artifact[1], name }
+      : null
+  }
   if (/^https?:\/\//i.test(source)) {
     try {
       const url = new URL(source)

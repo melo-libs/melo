@@ -57,16 +57,18 @@ export function Segmented<T extends string>({
   options,
   onChange,
   disabled = false,
+  variant = 'compact',
 }: {
   value: T
   options: Option<T>[]
   onChange: (v: T) => void
   disabled?: boolean
+  variant?: 'compact' | 'field'
 }) {
   return (
     <ToggleGroup.Root
       type="single"
-      className="seg"
+      className={cn('seg', variant === 'field' && 'seg-field')}
       disabled={disabled}
       value={value}
       onValueChange={(v) => {

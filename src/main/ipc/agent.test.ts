@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { AgentConfiguration, AgentCommand } from '../../shared/types/agent'
 import { ipcMain } from 'electron'
-import { setupAgentIPC } from './agent'
+import { resumeAgent, setupAgentIPC, suspendAgent } from './agent'
 import type { createRuntimeFactory } from '../agent/runtime/runtime'
 import { testAgentApi } from '../agent/runtime/apiConnection'
 import { checkNativeAuthentication } from '../agent/runtime/nativeAuthentication'
@@ -11,6 +11,8 @@ import { readAgentImage } from '../libs/agentImage'
 const {
   profiles,
   sender,
+  settingsSender,
+  activity,
   select,
   save,
   reconcile,
@@ -20,12 +22,21 @@ const {
   runtimeOptions,
   suspend,
   resume,
+  imageRead,
+  imageClear,
+  imageSize,
+  historyMaintenance,
+  cleanup,
+  nativeLoad,
 } = vi.hoisted(() => ({
   profiles: {
     claude: { provider: 'claude', access: 'native', baseUrl: '', model: '', hasApiKey: false },
     codex: { provider: 'codex', access: 'native', baseUrl: '', model: '', hasApiKey: false },
   } as Record<'claude' | 'codex', AgentConfiguration>,
   sender: { mainFrame: {}, send: vi.fn() },
+  settingsSender: { mainFrame: {}, send: vi.fn() },
+  activity: { running: false, suspensions: new Set<string>() },
+  nativeLoad: vi.fn(async () => {}),
   invalidate: vi.fn(),
   runtimeOptions: {
     current: undefined as Parameters<typeof createRuntimeFactory>[0] | undefined,
@@ -37,6 +48,16 @@ const {
   reconcile: vi.fn(),
   cancel: vi.fn().mockResolvedValue(undefined),
   respond: vi.fn(),
+  imageRead: vi.fn(async () => 'data:image/png;base64,aW1hZ2U='),
+  imageClear: vi.fn(async () => {}),
+  imageSize: vi.fn(async () => 42),
+  cleanup: {
+    pending: false,
+    clearHistory: vi.fn(),
+    clearBackups: vi.fn<(owners: Set<string>) => Promise<void>>().mockResolvedValue(undefined),
+    owners: { images: new Set<string>(), backups: new Set<string>() },
+  },
+  historyMaintenance: vi.fn(async (work: () => Promise<void>) => work()),
 }))
 vi.mock('electron', () => ({
   app: { getPath: () => '/fixture', getAppPath: () => '/fixture', on: vi.fn() },
@@ -47,7 +68,16 @@ vi.mock('../libs/agentImage', () => ({
   readAgentImage: vi.fn(async () => 'data:image/png;base64,Zml4dHVyZQ=='),
   readAgentImageFile: vi.fn(),
 }))
+vi.mock('../agent/storage/imageArtifacts', () => ({
+  ImageArtifacts: class {
+    read = imageRead
+    clear = imageClear
+    size = imageSize
+    prepare = vi.fn()
+  },
+}))
 vi.mock('../windows', () => ({ getMainWindow: () => ({ webContents: sender }) }))
+vi.mock('../settingsWindow', () => ({ getSettingsWindow: () => ({ webContents: settingsSender }) }))
 vi.mock('../api/indexer', () => ({ activeWorkspaceRoot: () => '/notes' }))
 vi.mock('../agent/storage/agentSettings', () => ({
   AgentSettings: class {
@@ -59,6 +89,8 @@ vi.mock('../agent/storage/agentSettings', () => ({
     invalidateApiVerification = invalidate
     setAccess = save
     saveVerifiedApi = save
+    removeApiKey = save
+    keyHint = vi.fn(() => 'sk-••••••••abcd')
   },
 }))
 vi.mock('../agent/runtime/runtimeEnvironment', () => ({
@@ -86,6 +118,8 @@ vi.mock('../agent/runtime/runtimeEnvironment', () => ({
 }))
 vi.mock('../agent/runtime/nativeModels', () => ({
   NativeModels: class {
+    load = nativeLoad
+    cancel = vi.fn()
     cached() {
       return undefined
     }
@@ -96,12 +130,27 @@ vi.mock('../agent/runtime/apiConnection', async (importOriginal) => ({
   testAgentApi: vi.fn(),
 }))
 vi.mock('../agent/runtime/nativeAuthentication', () => ({ checkNativeAuthentication: vi.fn() }))
-vi.mock('../agent/storage/conversationStore', () => ({ ConversationStore: class {} }))
+vi.mock('../agent/storage/conversationStore', () => ({
+  ConversationStore: class {
+    get = vi.fn()
+    history = vi.fn(() => ({ messages: [] }))
+    clearHistory = () => {
+      cleanup.clearHistory()
+      cleanup.pending = true
+    }
+    historyCleanupPending = () => cleanup.pending
+    historyFileOwners = () => cleanup.owners
+    finishHistoryCleanup = () => {
+      cleanup.pending = false
+    }
+  },
+}))
 vi.mock('../agent/storage/fileIntake', () => ({ FileIntake: class {} }))
 vi.mock('../agent/storage/memory', () => ({ MemoryService: class {} }))
 vi.mock('../agent/workspace/documentAccess', () => ({ DocumentAccess: class {} }))
 vi.mock('../agent/workspace/changeJournal', () => ({
   ChangeJournal: class {
+    clearBackups = cleanup.clearBackups
     reconcileAttachments = reconcile
   },
 }))
@@ -114,18 +163,45 @@ vi.mock('../agent/runtime/runtime', () => ({
 }))
 vi.mock('../agent/agentService', () => ({
   AgentService: class {
+    constructor(
+      ...args: ConstructorParameters<typeof import('../agent/agentService').AgentService>
+    ) {
+      activity.suspensions = args[4]!
+    }
+    get running() {
+      return activity.running
+    }
     open() {
       return { conversation: { workspaceRoot: '/notes' } }
     }
     cancel = cancel
     respond = respond
-    suspend = suspend
-    resume = resume
+    suspend(reason = 'workspace') {
+      this.pause(reason)
+      return suspend()
+    }
+    assertAvailable() {
+      if (activity.suspensions.size) throw new Error('Agent workspace is closing')
+    }
+    pause(reason: string) {
+      activity.suspensions.add(reason)
+    }
+    resume(reason = 'workspace') {
+      activity.suspensions.delete(reason)
+      resume()
+    }
+    current = vi.fn(() => ({ conversation: { workspaceRoot: '/notes' } }))
+    maintainHistory = historyMaintenance
   },
 }))
 
 beforeEach(() => {
+  activity.running = false
+  cleanup.pending = false
+  activity.suspensions.clear()
   vi.clearAllMocks()
+  suspend.mockReset().mockResolvedValue(undefined)
+  nativeLoad.mockReset().mockResolvedValue(undefined)
   reconcile.mockReset()
   invalidate.mockReset().mockReturnValue(false)
   for (const provider of ['claude', 'codex'] as const)
@@ -133,6 +209,53 @@ beforeEach(() => {
   vi.mocked(testAgentApi).mockReset()
   vi.mocked(checkNativeAuthentication).mockResolvedValue({ status: 'signed-in' })
   setupAgentIPC()
+})
+
+it('loads conversation images without treating them as workspace paths and clears only their storage', async () => {
+  const source = 'melo-image:00000000-0000-4000-8000-000000000001/图片.png'
+  expect((await invoke({ action: 'image-storage' })).data).toEqual({ imageStorage: { bytes: 42 } })
+  expect((await invoke({ action: 'conversation-image-preview', source })).data?.imagePreview).toBe(
+    'data:image/png;base64,aW1hZ2U=',
+  )
+  expect(imageRead).toHaveBeenCalledWith(source)
+  expect(
+    (await invoke({ action: 'conversation-image-preview', source: 'file:///private/image.png' }))
+      .success,
+  ).toBe(false)
+  expect(imageRead).toHaveBeenCalledTimes(1)
+  expect((await invoke({ action: 'clear-images' })).data).toEqual({
+    imageStorage: { bytes: 0 },
+    imagesCleared: true,
+  })
+  expect(historyMaintenance).toHaveBeenCalledOnce()
+  expect(imageClear).toHaveBeenCalledOnce()
+  historyMaintenance.mockRejectedValueOnce(new Error('AGENT_HISTORY_BUSY'))
+  expect((await invoke({ action: 'clear-images' })).success).toBe(false)
+  expect(imageClear).toHaveBeenCalledOnce()
+})
+
+it('publishes cleared history after partial cleanup and retries only files outside current history', async () => {
+  cleanup.clearBackups.mockRejectedValueOnce(new Error('locked'))
+  const first = await invoke({ action: 'clear-history' }, settingsSender)
+  expect(first).toMatchObject({
+    success: true,
+    data: { history: { messages: [] }, historyCleanupPending: true },
+  })
+  expect(imageClear).toHaveBeenCalledOnce()
+  expect(sender.send).toHaveBeenCalledWith(expect.anything(), {
+    kind: 'history',
+    historyCleanupPending: true,
+  })
+  expect((await invoke({ action: 'setup' }, settingsSender)).data.setup.historyCleanupPending).toBe(
+    true,
+  )
+  cleanup.owners = { images: new Set(['new-chat']), backups: new Set(['new-edit']) }
+  const retry = await invoke({ action: 'retry-history-cleanup' }, settingsSender)
+  expect(retry).toMatchObject({ success: true, data: { historyCleanupPending: false } })
+  expect(retry.data.history).toBeUndefined()
+  expect(imageClear).toHaveBeenLastCalledWith(new Set(['new-chat']))
+  expect(cleanup.clearBackups).toHaveBeenLastCalledWith(new Set(['new-edit']))
+  expect(cleanup.clearHistory).toHaveBeenCalledOnce()
 })
 
 it('keeps stop and permission denial available when attachment reconciliation fails', async () => {
@@ -161,13 +284,171 @@ it('keeps stop and permission denial available when attachment reconciliation fa
   expect(reconcile).not.toHaveBeenCalled()
 })
 
-function invoke(command: AgentCommand) {
+function invoke(command: AgentCommand, source = sender) {
   const handler = vi.mocked(ipcMain.handle).mock.calls[0][1]
   return handler(
-    { sender, senderFrame: sender.mainFrame } as unknown as IpcMainInvokeEvent,
+    { sender: source, senderFrame: source.mainFrame } as unknown as IpcMainInvokeEvent,
     command,
   )
 }
+
+it('allows settings to manage profiles and conversation data without access to editor commands', async () => {
+  expect((await invoke({ action: 'setup', provider: 'claude' }, settingsSender)).success).toBe(true)
+  expect(select).not.toHaveBeenCalled()
+  for (const command of [
+    { action: 'current', workspaceRoot: '/notes' },
+    { action: 'history' },
+    { action: 'select-provider', provider: 'claude' },
+    { action: 'image-preview', workspaceRoot: '/notes', source: '.assets/a.png' },
+  ] as const)
+    expect((await invoke(command, settingsSender)).error).toBe('Invalid agent sender')
+  const response = await invoke({ action: 'clear-images' }, settingsSender)
+  expect(response.success).toBe(true)
+  expect(sender.send).toHaveBeenCalledWith('on-agent-settings-changed', { kind: 'images' })
+})
+
+it('holds a single cross-window configuration mutation and releases it after validation fails', async () => {
+  activity.running = true
+  expect(
+    (await invoke({ action: 'set-access', provider: 'codex', access: 'native' }, settingsSender))
+      .error,
+  ).toBe('AGENT_CONFIGURATION_BUSY')
+  expect(save).not.toHaveBeenCalled()
+  activity.running = false
+  let reject!: (error: Error) => void
+  vi.mocked(testAgentApi).mockImplementationOnce(
+    () =>
+      new Promise((_, fail) => {
+        reject = fail
+      }),
+  )
+  const first = invoke(
+    {
+      action: 'configure',
+      provider: 'claude',
+      access: 'api',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      apiService: 'deepseek',
+      apiKey: 'fixture-key',
+      model: 'deepseek-flash',
+    },
+    settingsSender,
+  )
+  await vi.waitFor(() => expect(reject).toBeTypeOf('function'))
+  expect(activity.suspensions.size).toBe(0)
+  expect((await invoke({ action: 'set-access', provider: 'codex', access: 'native' })).error).toBe(
+    'AGENT_CONFIGURATION_BUSY',
+  )
+  reject(new Error('AGENT_API_AUTH_FAILED'))
+  expect((await first).success).toBe(false)
+  expect(
+    (await invoke({ action: 'set-access', provider: 'codex', access: 'native' })).success,
+  ).toBe(true)
+})
+
+it('preserves a turn that starts during API verification and leaves the saved connection intact', async () => {
+  vi.mocked(testAgentApi).mockImplementationOnce(async () => {
+    expect(activity.suspensions.size).toBe(0)
+    activity.running = true
+  })
+  const result = await invoke(
+    {
+      action: 'configure',
+      provider: 'claude',
+      access: 'api',
+      apiService: 'deepseek',
+      baseUrl: 'https://api.deepseek.com/anthropic',
+      model: 'deepseek-flash',
+      apiKey: 'test-fixture',
+    },
+    settingsSender,
+  )
+  expect(result.error).toBe('AGENT_CONFIGURATION_BUSY')
+  expect(suspend).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('lets settings remove a key only while idle and publishes the changed profile', async () => {
+  activity.running = true
+  expect(
+    (await invoke({ action: 'remove-api-key', provider: 'claude' }, settingsSender)).error,
+  ).toBe('AGENT_CONFIGURATION_BUSY')
+  expect(save).not.toHaveBeenCalled()
+  activity.running = false
+  const result = await invoke({ action: 'remove-api-key', provider: 'claude' }, settingsSender)
+  expect(result.success).toBe(true)
+  expect(save).toHaveBeenCalledWith('claude')
+  expect(sender.send).toHaveBeenCalledWith('on-agent-settings-changed', {
+    kind: 'configuration',
+    provider: 'claude',
+  })
+  expect(activity.suspensions.size).toBe(0)
+})
+
+it('returns only the display hint when Settings asks to identify a saved key', async () => {
+  expect(await invoke({ action: 'api-key-hint', provider: 'claude' }, settingsSender)).toEqual({
+    success: true,
+    data: { apiKeyHint: 'sk-••••••••abcd' },
+  })
+})
+
+it('rejects unsupported commands without exposing the validation schema', async () => {
+  expect(
+    await invoke({ action: 'unsupported-action' } as unknown as AgentCommand, settingsSender),
+  ).toEqual({ success: false, error: 'AGENT_INVALID_COMMAND' })
+})
+
+it.each(['model', 'thought_level'] as const)(
+  'changes native %s for future turns while another conversation is running',
+  async (category) => {
+    activity.running = true
+    const result = await invoke({
+      action: 'native-option',
+      provider: 'codex',
+      category,
+      value: 'fixture-option',
+    })
+    expect(result.success).toBe(true)
+    expect(nativeLoad).toHaveBeenCalledWith('codex', { category, value: 'fixture-option' })
+    expect(suspend).not.toHaveBeenCalled()
+    expect(activity.suspensions.size).toBe(0)
+  },
+)
+
+it.each(['workspace', 'window'])(
+  'keeps the %s suspension effective during a native option change',
+  async (reason) => {
+    await suspendAgent(reason)
+    expect(
+      (
+        await invoke({
+          action: 'native-option',
+          provider: 'codex',
+          category: 'model',
+          value: 'fixture-model',
+        })
+      ).error,
+    ).toBe('Agent workspace is closing')
+    expect(nativeLoad).not.toHaveBeenCalled()
+    expect(activity.suspensions).toEqual(new Set([reason]))
+    expect((await invoke({ action: 'native-options', provider: 'codex' })).success).toBe(false)
+    resumeAgent(reason)
+    expect((await invoke({ action: 'native-options', provider: 'codex' })).success).toBe(true)
+  },
+)
+
+it('allows retry after loading a native option fails', async () => {
+  nativeLoad.mockRejectedValueOnce(new Error('native option unavailable'))
+  const command = {
+    action: 'native-option',
+    provider: 'codex',
+    category: 'model',
+    value: 'fixture-model',
+  } as const
+  expect((await invoke(command)).success).toBe(false)
+  expect(activity.suspensions.size).toBe(0)
+  expect((await invoke(command)).success).toBe(true)
+})
 
 it('serves message images only for the active workspace', async () => {
   const result = await invoke({

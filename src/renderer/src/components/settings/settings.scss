@@ -16,6 +16,17 @@
   color: var(--ink);
 }
 
+.prefs-ai {
+  .agent-settings-notice {
+    margin: 0 0 16px;
+    color: var(--ink-2);
+    line-height: 20px;
+  }
+}
+.prefs:has(.prefs-ai) .pane-head h1 {
+  font-family: var(--font-sans);
+}
+
 /* ---------- Rail ---------- */
 .prefs .rail {
   background: var(--paper-2);
@@ -271,7 +282,7 @@
   border-radius: var(--r-sm);
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-3);
+  color: var(--ink-2);
   white-space: nowrap;
   transition:
     color 120ms var(--ease),
@@ -284,6 +295,18 @@
   background: var(--paper);
   color: var(--ink);
   box-shadow: var(--shadow-sm);
+}
+.prefs .seg-field {
+  display: flex;
+  border: 0;
+  gap: 2px;
+  .seg-opt {
+    flex: 1;
+    min-height: 30px;
+  }
+  .seg-opt:disabled {
+    opacity: 0.5;
+  }
 }
 
 /* ---------- Theme cards ---------- */

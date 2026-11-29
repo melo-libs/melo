@@ -16,6 +16,8 @@ import {
   agentViewAtom,
   agentIntakeAtom,
   agentWindowAtom,
+  agentConfigurationBusyAtom,
+  agentSettingsErrorAtom,
   type AgentModelLoadState,
 } from '../../store/agent'
 import { workspacePathAtom } from '../../store/workspace'
@@ -36,10 +38,7 @@ const preparationKey = (id: string, { configuration: c }: AgentSetup) =>
   ])
 
 /** Conversation commands and loading state; geometry and scroll stay with the view. */
-export function useAgentController(
-  onConnectionRequired: (required: boolean) => void,
-  connectionBusy = false,
-) {
+export function useAgentController() {
   const [state, setWindow] = useAtom(agentWindowAtom),
     [view, setView] = useAtom(agentViewAtom)
   const history = useAtomValue(agentHistoryAtom),
@@ -69,6 +68,8 @@ export function useAgentController(
     pending: boolean
   } | null>(null)
   const previousRoot = useRef(root)
+  const configuring = useAtomValue(agentConfigurationBusyAtom)
+  const settingsError = useAtomValue(agentSettingsErrorAtom)
   const running = !!view && !['idle', 'error'].includes(view.status)
   const selectedProvider = view?.conversation.provider ?? setup?.configuration.provider ?? 'claude'
   const modelLoad: AgentModelLoadState =
@@ -76,7 +77,6 @@ export function useAgentController(
     (setup?.configuration.access === 'native' && !setup.configuration.native
       ? preparation
       : { status: 'idle' })
-  const busy = commandBusy || connectionBusy
   const submittedFiles = new Set(
     running
       ? view?.messages
@@ -126,7 +126,7 @@ export function useAgentController(
     connected &&
     !!root &&
     !!view &&
-    !busy &&
+    !commandBusy &&
     !loading &&
     (setup?.configuration.access === 'api' || !!setup?.configuration.native)
   const canSend =
@@ -155,8 +155,7 @@ export function useAgentController(
     setProviderSwitch(null)
     setView(null)
     setWindow((state) => ({ ...state, context: {}, ...(!root ? { open: false } : {}) }))
-    onConnectionRequired(false)
-  }, [root, setView, setWindow, onConnectionRequired])
+  }, [root, setView, setWindow])
   useEffect(() => {
     if (!state.open || !root) return
     let live = true
@@ -180,7 +179,7 @@ export function useAgentController(
     return () => {
       live = false
     }
-  }, [state.open, root, onConnectionRequired])
+  }, [state.open, root])
   useEffect(() => {
     if (!state.open) {
       prepared.current = ''
@@ -188,7 +187,7 @@ export function useAgentController(
     }
     if (
       loading ||
-      connectionBusy ||
+      configuring ||
       !setup?.runtimeAvailable ||
       !view ||
       running ||
@@ -217,7 +216,7 @@ export function useAgentController(
   }, [
     state.open,
     loading,
-    connectionBusy,
+    configuring,
     connected,
     setup,
     view,
@@ -271,7 +270,7 @@ export function useAgentController(
     })
     return true
   }
-  const changeProvider = async (provider: AgentProvider, stayInSettings = false) => {
+  const changeProvider = async (provider: AgentProvider) => {
     // The two commands update separate atoms; keep their intermediate mismatch out of the UI.
     setProviderSwitch({
       provider: selectedProvider,
@@ -283,8 +282,7 @@ export function useAgentController(
     const changed = await perform(async () => {
       if (view)
         await agentCommand({ action: 'provider', conversationId: view.conversation.id, provider })
-      const response = await agentCommand({ action: 'select-provider', provider })
-      if (response.setup) onConnectionRequired(stayInSettings)
+      await agentCommand({ action: 'select-provider', provider })
     })
     setProviderSwitch((current) => (changed && current ? { ...current, pending: false } : null))
     return changed
@@ -396,11 +394,11 @@ export function useAgentController(
     setup: switchingProvider ? providerSwitch!.setup : displayedSetup,
     runtimeAvailable: !!setup?.runtimeAvailable,
     root,
-    busy: busy || switchingProvider,
+    busy: commandBusy || switchingProvider,
     loading,
     connectionChecking,
     modelLoad,
-    error,
+    error: error || settingsError,
     running,
     selectedProvider: switchingProvider ? providerSwitch!.provider : selectedProvider,
     ready,

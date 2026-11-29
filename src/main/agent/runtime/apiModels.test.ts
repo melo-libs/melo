@@ -25,6 +25,7 @@ it('queries the official directory with bounded, redirect-free authenticated req
       data: [
         {
           id: 'deepseek-flash',
+          display_name: 'Flash',
           context_window: 1048576,
           input_modalities: ['text', 'image'],
           effort: { supported_levels: ['low', 'high', 'max'] },
@@ -42,6 +43,7 @@ it('queries the official directory with bounded, redirect-free authenticated req
   expect(result.models).toEqual([
     expect.objectContaining({
       id: 'deepseek-flash',
+      label: 'Flash',
       tools: true,
       vision: true,
       contextWindow: 1048576,

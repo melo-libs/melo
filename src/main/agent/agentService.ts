@@ -35,6 +35,9 @@ interface LiveConversation {
 
 export class AgentService {
   private readonly live = new Map<string, LiveConversation>()
+  get running(): boolean {
+    return [...this.live.values()].some((live) => live.turn || live.completion)
+  }
   constructor(
     private readonly store: ConversationStore,
     private readonly memory: MemoryService,
@@ -51,7 +54,18 @@ export class AgentService {
       id: string,
       signal: AbortSignal,
     ) => Promise<AgentAttachment>,
+    private readonly onRunningChange?: (running: boolean) => void,
   ) {}
+
+  private trackCompletion(live: LiveConversation, operation: Promise<void>): Promise<void> {
+    const first = ![...this.live.values()].some((entry) => entry.completion)
+    live.completion = operation.finally(() => {
+      live.completion = null
+      if (!this.running) this.onRunningChange?.(false)
+    })
+    if (first) this.onRunningChange?.(true)
+    return live.completion
+  }
 
   create(workspaceRoot: string, provider: AgentProvider): AgentView {
     return this.open(this.store.create(workspaceRoot, provider).id)
@@ -62,13 +76,11 @@ export class AgentService {
     return existing ? this.open(existing.id) : this.create(workspaceRoot, provider)
   }
 
-  async removeHistory(messageId?: string): Promise<void> {
-    if ([...this.live.values()].some((live) => live.turn || live.completion))
-      throw new Error('Stop the current turn before deleting history')
-    await this.suspend('history')
+  async maintainHistory(operation: () => Promise<void>): Promise<void> {
+    if (this.suspensions.has('history') || this.running) throw new Error('AGENT_HISTORY_BUSY')
     try {
-      if (messageId) this.store.deleteMessage(messageId)
-      else this.store.clearHistory()
+      await this.suspend('history')
+      await operation()
     } finally {
       this.resume('history')
     }
@@ -106,10 +118,19 @@ export class AgentService {
     this.suspensions.delete(reason)
   }
 
+  assertAvailable(): void {
+    if (!this.suspensions.size) return
+    if (this.suspensions.has('window') || this.suspensions.has('workspace'))
+      throw new Error('Agent workspace is closing')
+    throw new Error(
+      this.suspensions.has('configuration') ? 'AGENT_CONFIGURATION_BUSY' : 'AGENT_HISTORY_CLEANING',
+    )
+  }
+
   async prepare(id: string): Promise<void> {
-    if (this.suspensions.size) throw new Error('Agent workspace is closing')
+    this.assertAvailable()
+    if (this.running) return
     const view = this.open(id)
-    if (this.live.get(id)!.turn) return
     await this.createRuntime.prepare?.(view.conversation)
   }
 
@@ -127,10 +148,10 @@ export class AgentService {
   }
 
   send(id: string, text: string, context: AgentContext): AgentView {
-    if (this.suspensions.size) throw new Error('Agent workspace is closing')
+    this.assertAvailable()
     this.open(id)
     const live = this.live.get(id)!
-    if (live.turn || !['idle', 'error'].includes(live.view.status))
+    if (live.turn || live.completion || !['idle', 'error'].includes(live.view.status))
       throw new Error('A turn is already running in this conversation')
     const history = [...live.view.messages]
     const controller = new AbortController()
@@ -160,15 +181,14 @@ export class AgentService {
       live.view.error = 'AGENT_STORAGE_FAILED'
       throw error
     }
-    live.completion = this.run(live, text, submittedContext, history, controller)
-      .catch(() => {
+    this.trackCompletion(
+      live,
+      this.run(live, text, submittedContext, history, controller).catch(() => {
         live.view.status = 'error'
         live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
         this.publish(structuredClone(live.view))
-      })
-      .finally(() => {
-        live.completion = null
-      })
+      }),
+    )
     return live.view
   }
 
@@ -475,7 +495,7 @@ export class AgentService {
     changes: AgentChange[],
     batchId?: string,
   ): Promise<AgentView> {
-    if (this.suspensions.size) throw new Error('Agent workspace is closing')
+    this.assertAvailable()
     this.open(id)
     const live = this.live.get(id)!
     if (live.turn || live.completion)
@@ -510,14 +530,15 @@ export class AgentService {
         this.emit(live, true)
       }
     }
-    live.completion = operation().finally(() => {
-      live.view.status = 'idle'
-      live.completion = null
-      // A failed callback can still have committed its inverse, and retries may skip every entry.
-      if (batchId) this.updateFiling(live, batchId)
-      this.emit(live, true)
-    })
-    await live.completion
+    await this.trackCompletion(
+      live,
+      operation().finally(() => {
+        live.view.status = 'idle'
+        // A failed callback can still have committed its inverse, and retries may skip every entry.
+        if (batchId) this.updateFiling(live, batchId)
+        this.emit(live, true)
+      }),
+    )
     return live.view
   }
 

@@ -5,6 +5,16 @@ import type { JSX } from 'react'
    scissors glyph so clipping keeps one symbol across the app. */
 
 const PATHS: Record<string, JSX.Element> = {
+  ai: (
+    <>
+      <rect x="4.5" y="4.5" width="9" height="9" rx="1.5" />
+      <path
+        d="M6.5 1.5v3M11.5 1.5v3M6.5 13.5v3M11.5 13.5v3M1.5 6.5h3M1.5 11.5h3M13.5 6.5h3M13.5 11.5h3"
+        strokeLinecap="round"
+      />
+      <rect x="7" y="7" width="4" height="4" rx="0.5" />
+    </>
+  ),
   general: (
     <>
       <circle cx="9" cy="9" r="2.4" />

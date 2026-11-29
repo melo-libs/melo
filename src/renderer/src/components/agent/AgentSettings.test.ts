@@ -14,15 +14,24 @@ import { appStore } from '../../store/appStore'
 import { agentAccountsAtom, agentCommand, agentSetupAtom } from '../../store/agent'
 import { AgentSettings } from './AgentSettings'
 import { useAgentAccounts } from './useAgentAccounts'
+import { AIPane } from '../settings/AIPane'
+import { settingsTargetAtom } from '../../store/settings'
+import { agentSettingsProviderAtom } from '../../store/agent'
 import { toast } from '../Toaster'
 
 vi.mock('../../store/agent', () => ({
   agentCommand: vi.fn(),
+  agentConfigurationBusyAtom: atom(false),
+  agentRunningAtom: atom(false),
+  agentSettingsErrorAtom: atom(''),
+  agentSettingsProviderAtom: atom<AgentProvider | null>(null),
   agentSetupAtom: atom<AgentSetup | null>(null),
   agentAccountsAtom: atom({ claude: { status: 'unknown' }, codex: { status: 'unknown' } }),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('./agentError', () => ({ agentErrorText: (code: string) => code }))
+vi.mock('./agentError', () => ({
+  agentErrorText: (code: string, fallback?: string) => fallback || code,
+}))
 vi.mock('../settings/controls', () => ({
   Segmented: ({
     value,
@@ -39,8 +48,30 @@ vi.mock('../settings/controls', () => ({
       'access',
     ),
 }))
-vi.mock('../ui/Select', () => ({ Select: () => null }))
+vi.mock('../ui/Select', () => ({
+  Select: ({
+    label,
+    value,
+    options,
+    onChange,
+  }: {
+    label: string
+    value: string
+    options: { value: string; label: string }[]
+    onChange(value: string): void
+  }) =>
+    createElement(
+      'select',
+      {
+        'aria-label': label,
+        value,
+        onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value),
+      },
+      options.map((o) => createElement('option', { key: o.value, value: o.value }, o.label)),
+    ),
+}))
 vi.mock('../Toaster', () => ({ toast: vi.fn() }))
+vi.mock('./AgentImageStorage', () => ({ AgentImageStorage: () => null }))
 vi.mock('@radix-ui/react-popover', async () => {
   const { createContext, useContext, cloneElement, Fragment } = await import('react')
   const Context = createContext<{ open: boolean; onOpenChange(open: boolean): void } | null>(null)
@@ -73,6 +104,8 @@ vi.mock('@radix-ui/react-popover', async () => {
 afterEach(() => {
   vi.resetAllMocks()
   vi.unstubAllGlobals()
+  appStore.set(settingsTargetAtom, null)
+  appStore.set(agentSettingsProviderAtom, null)
   appStore.set(agentSetupAtom, null)
   appStore.set(agentAccountsAtom, { claude: { status: 'unknown' }, codex: { status: 'unknown' } })
 })
@@ -81,7 +114,16 @@ const setup: AgentSetup = {
   runtimeAvailable: true,
   installing: false,
 }
-async function render(configuration = setup) {
+async function render(configuration = setup, legacyKey = false, fullPane = false) {
+  if (
+    !legacyKey &&
+    configuration.configuration.hasApiKey &&
+    !configuration.configuration.apiKeyHint
+  )
+    configuration = {
+      ...configuration,
+      configuration: { ...configuration.configuration, apiKeyHint: 'sk-••••••••1234' },
+    }
   const { window } = parseHTML('<html><body><div id="root"></div></body></html>')
   vi.stubGlobal('window', window)
   vi.stubGlobal('document', window.document)
@@ -96,7 +138,6 @@ async function render(configuration = setup) {
     const current = useAtomValue(agentSetupAtom)!
     const { accounts, check, login } = useAgentAccounts(current.runtimeAvailable)
     return createElement(AgentSettings, {
-      key: current.configuration.provider,
       accounts,
       disabled: busy,
       onCheckAccount: (provider) => void check(provider),
@@ -109,7 +150,11 @@ async function render(configuration = setup) {
     })
   }
   appStore.set(agentSetupAtom, configuration)
-  flushSync(() => root.render(createElement(Provider, { store: appStore }, createElement(Panel))))
+  flushSync(() =>
+    root.render(
+      createElement(Provider, { store: appStore }, createElement(fullPane ? AIPane : Panel)),
+    ),
+  )
   return { window, flushSync, root, onBusyChange, onProviderChange }
 }
 const reply = (status: AgentAuthentication['status']): AgentCommandResult => ({
@@ -130,6 +175,7 @@ function acceptApiConfiguration(
       apiService: command.apiService,
       hasApiKey: true,
       apiVerified: true,
+      apiKeyHint: 'sk-••••••••5678',
     },
   }
   appStore.set(agentSetupAtom, setup)
@@ -321,7 +367,7 @@ it('switches to a native account immediately and preserves the saved API profile
       expect(
         window.document.querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
           ?.textContent,
-      ).toBe('agent.accountSignedIn'),
+      ).toContain('agent.accountSignedIn'),
     )
   } finally {
     flushSync(() => root.unmount())
@@ -523,6 +569,42 @@ it.each([false, true])(
     }
   },
 )
+it('closes the history dialog after deletion and offers a file-only retry', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) => {
+    if (command.action !== 'clear-history' && command.action !== 'retry-history-cleanup')
+      return reply('signed-in')
+    const pending = command.action === 'clear-history'
+    appStore.set(agentSetupAtom, (current) => ({ ...current!, historyCleanupPending: pending }))
+    return { historyCleanupPending: pending }
+  })
+  const { window, root, flushSync } = await render()
+  try {
+    flushSync(() =>
+      window.document.querySelector<HTMLButtonElement>('.agent-history-clear')!.click(),
+    )
+    flushSync(() =>
+      window.document.querySelector<HTMLButtonElement>('.agent-history-delete')!.click(),
+    )
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('.agent-history-confirm')).toBeNull(),
+    )
+    expect(window.document.querySelector('.agent-history-data [role=status]')?.textContent).toBe(
+      'agent.historyFilesPending',
+    )
+    expect(toast).not.toHaveBeenCalledWith('agent.historyCleared')
+    flushSync(() =>
+      Array.from(window.document.querySelectorAll('button'))
+        .find((el) => el.textContent === 'agent.retryFileCleanup')!
+        .click(),
+    )
+    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith('agent.historyFilesCleared'))
+    expect(agentCommand).toHaveBeenCalledWith({ action: 'retry-history-cleanup' })
+    expect(window.document.querySelector('.agent-history-data [role=status]')).toBeNull()
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
 it('keeps the confirmation open with a retryable error if clearing fails', async () => {
   vi.mocked(agentCommand).mockImplementation(async (command) => {
     if (command.action === 'clear-history') throw new Error('Clear failed')
@@ -600,12 +682,12 @@ it('shows a configured API instead of native sign-out on the selected tool', asy
     expect(
       window.document.querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
         ?.textContent,
-    ).toBe('agent.apiConfigured')
+    ).toContain('agent.apiConfigured')
     await vi.waitFor(() => expect(appStore.get(agentAccountsAtom).claude.status).toBe('signed-out'))
     expect(
       window.document.querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
         ?.textContent,
-    ).toBe('agent.apiConfigured')
+    ).toContain('agent.apiConfigured')
   } finally {
     flushSync(() => root.unmount())
   }
@@ -640,7 +722,7 @@ it.each(['signed-out', 'checking', 'error'] as const)(
       expect(
         window.document.querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
           ?.textContent,
-      ).toBe('agent.apiConfigured')
+      ).toContain('agent.apiConfigured')
       expect(
         vi.mocked(agentCommand).mock.calls.some(([command]) => command.action === 'configure'),
       ).toBe(false)
@@ -710,7 +792,7 @@ it('activates a newly signed-in account only after choosing to use it', async ()
     expect(
       window.document.querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
         ?.textContent,
-    ).toBe('agent.accountSignedIn')
+    ).toContain('agent.accountSignedIn')
   } finally {
     flushSync(() => root.unmount())
   }
@@ -729,7 +811,7 @@ it('uses the saved API mode on an inactive tool instead of its unrelated CLI acc
       'agent.apiConfigured',
     )
     await vi.waitFor(() =>
-      expect(window.document.querySelectorAll('.agent-tool-status')[1].textContent).toBe(
+      expect(window.document.querySelectorAll('.agent-tool-status')[1].textContent).toContain(
         'agent.accountSignedOut',
       ),
     )
@@ -754,7 +836,7 @@ it.each([
     expect(
       window.document.querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
         ?.textContent,
-    ).toBe('agent.apiUnconfigured')
+    ).toContain('agent.apiUnconfigured')
   } finally {
     flushSync(() => root.unmount())
   }
@@ -795,9 +877,7 @@ it('keeps rejected DeepSeek keys unsaved, marks the connection failed and reveal
     const error = window.document.querySelector('[role="alert"]')!
     expect(error.className).toBe('agent-key-error')
     expect(
-      error.previousElementSibling
-        ?.querySelector('input[type="password"]')
-        ?.getAttribute('aria-invalid'),
+      error.parentElement?.querySelector('input[type="password"]')?.getAttribute('aria-invalid'),
     ).toBe('true')
     expect(
       window.document
@@ -808,8 +888,14 @@ it('keeps rejected DeepSeek keys unsaved, marks the connection failed and reveal
     expect(window.document.querySelector('.agent-test-success')).toBeNull()
     expect(
       window.document.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled,
-    ).toBe(false)
+    ).toBe(true)
     rejectKey = false
+    const { Simulate } = await import('react-dom/test-utils')
+    flushSync(() => {
+      const input = window.document.querySelector<HTMLInputElement>('input[type="password"]')!
+      input.value = 'replacement-key'
+      Simulate.change(input)
+    })
     submit()
     await vi.waitFor(() =>
       expect(window.document.querySelector('.agent-test-success')).not.toBeNull(),
@@ -820,9 +906,7 @@ it('keeps rejected DeepSeek keys unsaved, marks the connection failed and reveal
         .querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
         ?.getAttribute('data-state'),
     ).toBe('api-connected')
-    expect(
-      window.document.querySelector('input[type="password"]')?.hasAttribute('aria-invalid'),
-    ).toBe(false)
+    expect(window.document.querySelector('input[type="password"][aria-invalid="true"]')).toBeNull()
     rejectKey = true
     submit()
     await vi.waitFor(() => expect(window.document.querySelector('[role="alert"]')).not.toBeNull())
@@ -876,6 +960,8 @@ it('waits for runtime inspection before querying local accounts', async () => {
   vi.mocked(agentCommand).mockResolvedValue(reply('signed-out'))
   const missing = { status: 'missing' as const, source: null, transferred: 0, total: 0 }
   try {
+    appStore.set(settingsTargetAtom, null)
+    appStore.set(agentSettingsProviderAtom, null)
     appStore.set(agentSetupAtom, null)
     flushSync(() => root.render(createElement(Provider, { store: appStore }, createElement(Panel))))
     expect(agentCommand).not.toHaveBeenCalled()
@@ -943,7 +1029,7 @@ it.each([true, false])(
         expect.objectContaining({ action: 'configure' }),
       )
       expect(agentCommand).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'install' }))
-      expect(appStore.get(agentSetupAtom)).toEqual(saved)
+      expect(appStore.get(agentSetupAtom)).toMatchObject(saved)
     } finally {
       flushSync(() => root.unmount())
     }
@@ -976,10 +1062,507 @@ it('keeps a persistence failure distinct from a rejected API key', async () => {
         'AGENT_SECURE_STORAGE_UNAVAILABLE',
       ),
     )
-    expect(
-      window.document.querySelector('input[type="password"]')?.hasAttribute('aria-invalid'),
-    ).toBe(false)
+    expect(window.document.querySelector('input[type="password"][aria-invalid="true"]')).toBeNull()
     expect(window.document.querySelector('.agent-test-success')).toBeNull()
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('keeps a saved key masked and lets users cancel replacement without changing their connection', async () => {
+  vi.mocked(agentCommand).mockResolvedValue(reply('signed-in'))
+  const saved: AgentSetup = {
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      hasApiKey: true,
+      apiVerified: true,
+      baseUrl: 'https://api.example.com',
+      model: 'fixture',
+    },
+  }
+  const { window, flushSync, root } = await render(saved)
+  try {
+    expect(window.document.querySelector('input[type="password"]')).toBeNull()
+    expect(window.document.querySelector('.agent-key-hint')?.textContent).toBe('sk-••••••••1234')
+    expect(window.document.querySelector('.agent-key-row .agent-remove-key')).not.toBeNull()
+    flushSync(() => window.document.querySelector<HTMLButtonElement>('.agent-change-key')!.click())
+    expect(window.document.querySelector('input[type="password"]')).not.toBeNull()
+    expect(
+      window.document.querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled,
+    ).toBe(true)
+    const { Simulate } = await import('react-dom/test-utils')
+    flushSync(() => {
+      const input = window.document.querySelector<HTMLInputElement>('input[type="password"]')!
+      input.value = 'draft-secret'
+      Simulate.change(input)
+    })
+    expect(
+      window.document
+        .querySelector('.agent-tool-card[aria-pressed="true"] .agent-tool-status')
+        ?.getAttribute('data-state'),
+    ).toBe('api-connected')
+    flushSync(() => window.document.querySelector<HTMLButtonElement>('.agent-cancel-key')!.click())
+    expect(window.document.querySelector('input[type="password"]')).toBeNull()
+    expect(window.document.body.textContent).not.toContain('draft-secret')
+    expect(appStore.get(agentSetupAtom)).toMatchObject(saved)
+    expect(
+      vi.mocked(agentCommand).mock.calls.every(([command]) => command.action === 'check-sign-in'),
+    ).toBe(true)
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('returns to the saved access mode after cancelling replacement and revisiting the harness', async () => {
+  vi.mocked(agentCommand).mockResolvedValue(reply('signed-in'))
+  const saved: AgentSetup = {
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      hasApiKey: true,
+      baseUrl: 'https://api.example.com',
+      model: 'fixture',
+    },
+  }
+  const { window, root, flushSync } = await render(saved)
+  try {
+    flushSync(() => window.document.querySelector<HTMLButtonElement>('.agent-change-key')!.click())
+    flushSync(() => window.document.querySelector<HTMLButtonElement>('.agent-cancel-key')!.click())
+    flushSync(() =>
+      appStore.set(agentSetupAtom, {
+        ...setup,
+        configuration: { ...setup.configuration, provider: 'claude' },
+      }),
+    )
+    flushSync(() =>
+      appStore.set(agentSetupAtom, {
+        ...saved,
+        configuration: { ...saved.configuration, access: 'native' },
+      }),
+    )
+    expect(window.document.querySelector('.agent-key-field')).toBeNull()
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('loads only a masked hint for an older saved key without blocking the rest of Settings', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) => {
+    if (command.action === 'api-key-hint') return { apiKeyHint: 'sk-••••••••abcd' }
+    return reply('signed-in')
+  })
+  const { window, flushSync, root } = await render(
+    {
+      ...setup,
+      configuration: {
+        ...setup.configuration,
+        access: 'api',
+        hasApiKey: true,
+        baseUrl: 'https://api.example.com',
+        model: 'fixture',
+      },
+    },
+    true,
+  )
+  try {
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('.agent-key-hint')?.textContent).toBe('sk-••••••••abcd'),
+    )
+    expect(agentCommand).toHaveBeenCalledWith({ action: 'api-key-hint', provider: 'codex' })
+    expect(window.document.querySelectorAll('.agent-tool-card[aria-pressed="true"]')).toHaveLength(
+      1,
+    )
+    expect(window.document.querySelectorAll('.agent-tool-use')).toHaveLength(0)
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('shows a useful key-hint message instead of an older main process schema dump', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) => {
+    if (command.action === 'api-key-hint')
+      throw new Error(
+        '[{"code":"invalid_union","discriminator":"action","options":["setup","configure"]}]',
+      )
+    return reply('signed-in')
+  })
+  const { window, flushSync, root } = await render(
+    {
+      ...setup,
+      configuration: {
+        ...setup.configuration,
+        access: 'api',
+        hasApiKey: true,
+        apiVerified: true,
+        baseUrl: 'https://api.example.com',
+        model: 'fixture',
+      },
+    },
+    true,
+  )
+  try {
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('[role="alert"]')?.textContent).toBe(
+        'agent.keyHintUnavailable',
+      ),
+    )
+    expect(window.document.body.textContent).not.toContain('invalid_union')
+    expect(window.document.querySelector<HTMLButtonElement>('.agent-change-key')!.disabled).toBe(
+      false,
+    )
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('saves a replacement key explicitly without saving an unrelated model draft', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) =>
+    command.action === 'configure' ? acceptApiConfiguration(command) : reply('signed-in'),
+  )
+  const { window, flushSync, root } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      hasApiKey: true,
+      apiVerified: true,
+      baseUrl: 'https://api.example.com',
+      model: 'saved-model',
+    },
+  })
+  const { Simulate } = await import('react-dom/test-utils')
+  try {
+    const model = window.document.querySelector<HTMLInputElement>('.agent-api-model input')!
+    flushSync(() => {
+      model.value = 'draft-model'
+      Simulate.change(model)
+    })
+    flushSync(() => window.document.querySelector<HTMLButtonElement>('.agent-change-key')!.click())
+    expect(window.document.querySelector('.agent-saved-key')).toBeNull()
+    const input = window.document.querySelector<HTMLInputElement>('.agent-key-field input')!
+    expect(input.value).toBe('')
+    flushSync(() => {
+      input.value = 'new-valid-fixture-key'
+      Simulate.change(input)
+    })
+    expect(agentCommand).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'configure' }))
+    flushSync(() =>
+      window.document
+        .querySelector('form')!
+        .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })),
+    )
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('.agent-key-hint')?.textContent).toBe('sk-••••••••5678'),
+    )
+    expect(agentCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'configure',
+        model: 'saved-model',
+        apiKey: 'new-valid-fixture-key',
+      }),
+    )
+    expect(window.document.querySelector<HTMLInputElement>('.agent-api-model input')?.value).toBe(
+      'draft-model',
+    )
+    expect(toast).toHaveBeenCalledWith('agent.keyUpdated')
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('keeps a custom endpoint draft when the same service is reselected', async () => {
+  vi.mocked(agentCommand).mockResolvedValue(reply('signed-in'))
+  const { window, flushSync, root } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      baseUrl: 'https://api.example.com',
+      model: 'custom-model',
+    },
+  })
+  const { Simulate } = await import('react-dom/test-utils')
+  try {
+    const key = window.document.querySelector<HTMLInputElement>('input[type=password]')!
+    flushSync(() => {
+      key.value = 'draft-key'
+      Simulate.change(key)
+    })
+    flushSync(() =>
+      Simulate.change(window.document.querySelector('[aria-label="agent.apiProvider"]')!, {
+        target: { value: 'custom' } as HTMLSelectElement,
+      }),
+    )
+    expect(key.value).toBe('draft-key')
+    expect(window.document.querySelector<HTMLInputElement>('.agent-api-model input')?.value).toBe(
+      'custom-model',
+    )
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('discards the alternate endpoint key before displaying or using the saved credential', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) =>
+    command.action === 'configure' ? acceptApiConfiguration(command) : reply('signed-in'),
+  )
+  const saved = 'https://saved.example.com'
+  const { window, root, flushSync } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      apiService: 'custom',
+      baseUrl: saved,
+      model: 'fixture',
+      hasApiKey: true,
+      apiVerified: true,
+    },
+  })
+  try {
+    const { Simulate } = await import('react-dom/test-utils')
+    const doc = window.document
+    const type = (selector: string, value: string) =>
+      flushSync(() => {
+        const el = doc.querySelector<HTMLInputElement>(selector)!
+        el.value = value
+        Simulate.change(el)
+      })
+    type('.agent-api-advanced input', 'https://other.example.com')
+    type('input[type=password]', 'other-fixture-key')
+    type('.agent-api-advanced input', saved)
+    expect(doc.querySelector('input[type=password]')).toBeNull()
+    expect(doc.querySelector('.agent-key-hint')?.textContent).toBe('sk-••••••••1234')
+    type('.agent-api-model input', 'updated-model')
+    flushSync(() =>
+      doc
+        .querySelector('form')!
+        .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })),
+    )
+    const call = vi.mocked(agentCommand).mock.calls.find(([cmd]) => cmd.action === 'configure')![0]
+    expect(call).toMatchObject({ baseUrl: saved, model: 'updated-model' })
+    expect(call).not.toHaveProperty('apiKey')
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('restores the saved endpoint and model when switching back from another service', async () => {
+  vi.mocked(agentCommand).mockResolvedValue(reply('signed-in'))
+  const saved = 'https://saved.example.com'
+  const { window, flushSync, root } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      apiService: 'custom',
+      baseUrl: saved,
+      model: 'saved-model',
+      hasApiKey: true,
+    },
+  })
+  const { Simulate } = await import('react-dom/test-utils')
+  const select = window.document.querySelector<HTMLSelectElement>(
+    '[aria-label="agent.apiProvider"]',
+  )!
+  try {
+    flushSync(() => Simulate.change(select, { target: { value: 'deepseek' } as HTMLSelectElement }))
+    expect(window.document.querySelector('input[type=password]')).not.toBeNull()
+    flushSync(() => Simulate.change(select, { target: { value: 'custom' } as HTMLSelectElement }))
+    expect(
+      window.document.querySelector<HTMLInputElement>('.agent-api-advanced input')?.value,
+    ).toBe(saved)
+    expect(window.document.querySelector<HTMLInputElement>('.agent-api-model input')?.value).toBe(
+      'saved-model',
+    )
+    expect(window.document.querySelector('.agent-key-hint')).not.toBeNull()
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('saves a new key with a different model only after explicitly choosing both', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) =>
+    command.action === 'configure' ? acceptApiConfiguration(command) : reply('signed-in'),
+  )
+  const { window, flushSync, root } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      hasApiKey: true,
+      baseUrl: 'https://api.example.com',
+      model: 'old',
+    },
+  })
+  const { Simulate } = await import('react-dom/test-utils')
+  try {
+    flushSync(() => window.document.querySelector<HTMLButtonElement>('.agent-change-key')!.click())
+    const key = window.document.querySelector<HTMLInputElement>('input[type=password]')!
+    flushSync(() => {
+      key.value = 'new-key'
+      Simulate.change(key)
+    })
+    flushSync(() =>
+      Array.from(window.document.querySelectorAll('button'))
+        .find((el) => el.textContent === 'agent.changeModelWithKey')!
+        .click(),
+    )
+    const model = window.document.querySelector<HTMLInputElement>('.agent-api-model input')!
+    expect(model.disabled).toBe(false)
+    flushSync(() => {
+      model.value = 'new-model'
+      Simulate.change(model)
+    })
+    expect(window.document.querySelector('button[type=submit]')?.textContent).toBe(
+      'agent.saveKeyAndModel',
+    )
+    flushSync(() =>
+      window.document
+        .querySelector('form')!
+        .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })),
+    )
+    await vi.waitFor(() =>
+      expect(agentCommand).toHaveBeenCalledWith(
+        expect.objectContaining({ action: 'configure', apiKey: 'new-key', model: 'new-model' }),
+      ),
+    )
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('requires confirmation to remove a key and keeps failed removal retryable', async () => {
+  let fail = true
+  vi.mocked(agentCommand).mockImplementation(async (command) => {
+    if (command.action === 'check-sign-in') return reply('signed-in')
+    if (command.action === 'remove-api-key') {
+      if (fail) throw new Error('AGENT_STORAGE_FAILED')
+      const current = appStore.get(agentSetupAtom)!
+      appStore.set(agentSetupAtom, {
+        ...current,
+        configuration: {
+          ...current.configuration,
+          access: 'native',
+          hasApiKey: false,
+          apiVerified: undefined,
+        },
+      })
+    }
+    return {}
+  })
+  const { window, flushSync, root } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      hasApiKey: true,
+      apiVerified: true,
+      baseUrl: 'https://api.example.com',
+      model: 'fixture',
+    },
+  })
+  try {
+    flushSync(() => window.document.querySelector<HTMLButtonElement>('.agent-remove-key')!.click())
+    expect(agentCommand).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'remove-api-key' }),
+    )
+    flushSync(() =>
+      window.document.querySelector<HTMLButtonElement>('.agent-confirm-remove-key')!.click(),
+    )
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('[role="alert"]')?.textContent).toBe(
+        'AGENT_STORAGE_FAILED',
+      ),
+    )
+    expect(appStore.get(agentSetupAtom)!.configuration.hasApiKey).toBe(true)
+    fail = false
+    flushSync(() =>
+      window.document.querySelector<HTMLButtonElement>('.agent-confirm-remove-key')!.click(),
+    )
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('.agent-confirm-remove-key')).toBeNull(),
+    )
+    expect(appStore.get(agentSetupAtom)!.configuration.hasApiKey).toBe(false)
+    expect(window.document.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe(
+      '',
+    )
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('opens the requested API form after an in-progress installation finishes', async () => {
+  let finish!: () => void
+  const missing = { ...setup, runtimeAvailable: false }
+  vi.mocked(agentCommand).mockImplementation(async (command) => {
+    if (command.action === 'install')
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    return { setup: missing }
+  })
+  const { window, flushSync, root } = await render(missing, false, true)
+  try {
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('.prefs-ai')?.getAttribute('aria-busy')).toBe('false'),
+    )
+    flushSync(() =>
+      window.document.querySelector<HTMLButtonElement>('.agent-runtime button')!.click(),
+    )
+    flushSync(() =>
+      appStore.set(settingsTargetAtom, { section: 'ai', provider: 'codex', access: 'api' }),
+    )
+    expect(window.document.querySelector('.agent-key-field')).toBeNull()
+    finish()
+    await vi.waitFor(() => expect(window.document.querySelector('.agent-key-field')).not.toBeNull())
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('keeps API drafts separate across harness switches and preserves device settings', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) => {
+    if (command.action !== 'setup') return reply('signed-in')
+    const profile = {
+      ...setup,
+      configuration: {
+        ...setup.configuration,
+        provider: command.provider ?? ('codex' as const),
+        access: 'api' as const,
+      },
+    }
+    appStore.set(agentSetupAtom, profile)
+    return { setup: profile }
+  })
+  const { window, flushSync, root } = await render(setup, false, true)
+  const password = () => window.document.querySelector<HTMLInputElement>('input[type="password"]')!
+  const choose = async (name: string) => {
+    const card = [...window.document.querySelectorAll<HTMLButtonElement>('.agent-tool-card')].find(
+      (b) => b.textContent!.includes(name),
+    )!
+    flushSync(() => card.click())
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('[aria-pressed="true"]')?.textContent).toContain(name),
+    )
+  }
+  try {
+    await vi.waitFor(() => expect(password()).not.toBeNull())
+    const history = window.document.querySelector('.agent-history-data')
+    const { Simulate } = await import('react-dom/test-utils')
+    flushSync(() => {
+      password().value = 'test-draft-only'
+      Simulate.change(password())
+    })
+    await choose('Claude Code')
+    expect(password().value).toBe('')
+    await choose('Codex')
+    expect(password().value).toBe('test-draft-only')
+    expect(window.document.querySelector('.agent-history-data')).toBe(history)
+    expect(agentCommand).not.toHaveBeenCalledWith(expect.objectContaining({ action: 'configure' }))
   } finally {
     flushSync(() => root.unmount())
   }

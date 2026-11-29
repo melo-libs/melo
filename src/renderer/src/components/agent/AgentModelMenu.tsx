@@ -1,7 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Select } from '../ui/Select'
 import type { AgentModelControl, AgentSetup } from '@shared/types/agent'
-import { Icon } from '../Icon'
 import type { AgentModelLoadState } from '../../store/agent'
 import { agentErrorText } from './agentError'
 
@@ -53,7 +52,6 @@ export function AgentModelMenu({
         contentClassName="agent-picker-menu"
         side="top"
         align="start"
-        icon={<Icon name="cube" size={14} />}
         label={t('agent.model')}
         value={model}
         displayValue={unknown ? undefined : modelLabel}

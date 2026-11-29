@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { agentApiService, type AgentApiCatalog, type AgentApiServiceId } from '@shared/agentApi'
+import type { AgentApiCatalog, AgentApiServiceId } from '@shared/agentApi'
 import type { AgentProvider } from '@shared/types/agent'
 import { agentCommand } from '../../store/agent'
 import { Select } from '../ui/Select'
@@ -72,32 +72,33 @@ export function AgentApiModelField({
     }
   }
   const warning = error || (catalog?.warning ? agentErrorText(catalog.warning) : '')
-  const known = agentApiService(provider, apiService).models.find((item) => item.id === model)
-  const current = catalog?.models.find((item) => item.id === model) ?? known
+  const listed = catalog?.models.some((item) => item.id === model)
+  const missingFromCatalog = model && catalog && !listed ? t('agent.modelNotListed', { model }) : ''
   return (
     <div className="agent-api-model">
-      {manual ? (
-        <label>
-          {t('agent.model')}
+      <div className="agent-api-model-control">
+        {manual ? (
           <input
+            aria-label={t('agent.model')}
             value={model}
             disabled={disabled}
             spellCheck={false}
             autoComplete="off"
             onChange={(event) => onChange(event.target.value)}
           />
-        </label>
-      ) : (
-        <label>
-          {t('agent.model')}
+        ) : (
           <Select
+            variant="field"
             value={model}
             label={t('agent.model')}
             disabled={disabled || !(apiKey.trim() || hasKey)}
-            displayValue={current?.label ?? (model || t('agent.chooseApiModel'))}
-            options={(catalog?.models ?? []).map((item) => ({ value: item.id, label: item.label }))}
+            displayValue={model || t('agent.chooseApiModel')}
+            options={(catalog?.models ?? []).map((item) => ({
+              value: item.id,
+              label: item.id,
+            }))}
             loading={loading}
-            notice={warning}
+            notice={[missingFromCatalog, warning].filter(Boolean).join(' ')}
             emptyText={loading ? t('agent.loadingApiModels') : error || t('agent.apiModelsEmpty')}
             onOpenChange={(open) => {
               if (open) void load()
@@ -109,23 +110,27 @@ export function AgentApiModelField({
               closeOnSelect: false,
             }}
           />
-        </label>
-      )}
-      <div className="agent-api-model-meta">
-        <small>
-          {manual
-            ? t('agent.manualApiModelHelp')
-            : catalog
-              ? t(
-                  catalog.source === 'curated' ? 'agent.curatedApiModels' : 'agent.remoteApiModels',
-                  { date: catalog.verifiedAt },
-                )
-              : t('agent.apiModelKeyHelp')}
-        </small>
+        )}
         <Button size="small" disabled={disabled} onClick={() => setManual(!manual)}>
           {t(manual ? 'agent.chooseFromApiModels' : 'agent.enterApiModel')}
         </Button>
       </div>
+      {(manual || catalog || !(apiKey.trim() || hasKey)) && (
+        <div className="agent-api-model-meta">
+          <small>
+            {manual
+              ? t('agent.manualApiModelHelp')
+              : catalog
+                ? t(
+                    catalog.source === 'curated'
+                      ? 'agent.curatedApiModels'
+                      : 'agent.remoteApiModels',
+                    { date: catalog.verifiedAt },
+                  )
+                : t('agent.apiModelKeyHelp')}
+          </small>
+        </div>
+      )}
       {warning && (
         <small role="status">
           {catalog && t('agent.apiModelsFallback')} {warning}

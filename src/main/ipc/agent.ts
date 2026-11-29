@@ -5,7 +5,13 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { z } from 'zod'
 import { IpcChannels } from '../../shared/types/ipc'
-import type { AgentCommandResult, AgentProvider, AgentSetup } from '../../shared/types/agent'
+import type {
+  AgentCommandResult,
+  AgentProvider,
+  AgentSetup,
+  AgentSettingsChange,
+} from '../../shared/types/agent'
+import { getSettingsWindow } from '../settingsWindow'
 import { getMainWindow } from '../windows'
 import { activeWorkspaceRoot } from '../api/indexer'
 import { AgentService } from '../agent/agentService'
@@ -27,6 +33,8 @@ import { FileIntake } from '../agent/storage/fileIntake'
 import { getClipboardFiles } from '../api/fileOperations/clipboardOperations'
 import { fileThumbnail } from '../libs/fileThumbnail'
 import { readAgentImage, readAgentImageFile } from '../libs/agentImage'
+import { ImageArtifacts } from '../agent/storage/imageArtifacts'
+import { agentImageSource } from '../../shared/agentImages'
 
 const execute = promisify(execFile)
 const provider = z.enum(['claude', 'codex'])
@@ -57,6 +65,8 @@ const COMMAND = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('test-connection'), provider }),
   z.object({ action: z.literal('set-access'), provider, access: z.enum(['native', 'api']) }),
+  z.object({ action: z.literal('remove-api-key'), provider }),
+  z.object({ action: z.literal('api-key-hint'), provider }),
   z.object({
     action: z.literal('configure'),
     provider,
@@ -75,6 +85,9 @@ const COMMAND = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('attachment-preview'), workspaceRoot: filePath, attachmentId: id }),
   z.object({ action: z.literal('image-preview'), workspaceRoot: filePath, source: filePath }),
+  z.object({ action: z.literal('conversation-image-preview'), source: filePath }),
+  z.object({ action: z.literal('image-storage') }),
+  z.object({ action: z.literal('clear-images') }),
   z.object({
     action: z.literal('attachment-image-preview'),
     workspaceRoot: filePath,
@@ -96,6 +109,7 @@ const COMMAND = z.discriminatedUnion('action', [
   }),
   z.object({ action: z.literal('delete-message'), messageId: z.string().min(1).max(256) }),
   z.object({ action: z.literal('clear-history') }),
+  z.object({ action: z.literal('retry-history-cleanup') }),
   z.object({ action: z.literal('provider'), conversationId: id, provider }),
   z.object({
     action: z.literal('send'),
@@ -134,12 +148,45 @@ const REPLY = z.object({
 
 let controller: ReturnType<typeof createController> | undefined
 const suspensions = new Set<string>()
+let configurationBusy = false
+
+function notifySettings(change: AgentSettingsChange, except?: Electron.WebContents): void {
+  for (const window of [getMainWindow(), getSettingsWindow()])
+    if (window && window.webContents !== except)
+      window.webContents.send(IpcChannels.OnAgentSettingsChanged, change)
+}
+
+const SETTINGS_COMMANDS = new Set([
+  'setup',
+  'api-key-hint',
+  'check-sign-in',
+  'install',
+  'cancel-install',
+  'login',
+  'api-models',
+  'test-connection',
+  'set-access',
+  'remove-api-key',
+  'configure',
+  'image-storage',
+  'clear-images',
+  'clear-history',
+  'retry-history-cleanup',
+])
+const CONFIGURATION_COMMANDS = new Set([
+  'set-access',
+  'remove-api-key',
+  'configure',
+  'select-provider',
+  'provider',
+])
 function createController() {
   const directory = path.join(app.getPath('userData'), 'agent')
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const settings = new AgentSettings(directory)
   const environment = new RuntimeEnvironment(path.join(directory, 'runtime'), (components) => {
     getMainWindow()?.webContents.send(IpcChannels.OnAgentComponents, components)
+    getSettingsWindow()?.webContents.send(IpcChannels.OnAgentComponents, components)
   })
   const codexLauncher = path
     .join(app.getAppPath(), 'resources/agent/codex-launch.cjs')
@@ -147,6 +194,7 @@ function createController() {
   const nativeModels = new NativeModels(settings, environment, codexLauncher)
   const apiModels = new ApiModels()
   const store = new ConversationStore(path.join(directory, 'conversations.db'))
+  const images = new ImageArtifacts(directory)
   const intake = new FileIntake(path.join(directory, 'conversations.db'), directory)
   const memory = new MemoryService(directory)
   const documents = new DocumentAccess(() => getMainWindow()?.webContents ?? null)
@@ -167,10 +215,17 @@ function createController() {
       nativePreferences: (provider, signal) => nativeModels.resolve(provider, signal),
       configuration: (p) => settings.get(p),
       apiKey: (p) => settings.key(p),
+      imageDirectory: (id) => images.prepare(id),
       onApiAuthenticationFailed: (configuration, apiKey) => {
         if (settings.invalidateApiVerification({ ...configuration, apiKey })) {
           const { provider, baseUrl, model, apiService } = configuration
           getMainWindow()?.webContents.send(IpcChannels.OnAgentApiVerificationInvalidated, {
+            provider,
+            baseUrl,
+            model,
+            apiService,
+          })
+          getSettingsWindow()?.webContents.send(IpcChannels.OnAgentApiVerificationInvalidated, {
             provider,
             baseUrl,
             model,
@@ -184,6 +239,7 @@ function createController() {
     suspensions,
     (id, conversationId, root) => workspace.undo(id, conversationId, root),
     (conversation, id, signal) => workspace.receiveAttachment(conversation, id, signal),
+    (value) => notifySettings({ kind: 'running', value }),
   )
   return {
     settings,
@@ -195,6 +251,7 @@ function createController() {
     service,
     journal,
     intake,
+    images,
   }
 }
 const getController = () => (controller ??= createController())
@@ -210,7 +267,7 @@ export function resumeAgent(reason = 'workspace'): void {
 }
 
 async function setup(p?: AgentProvider): Promise<AgentSetup> {
-  const { settings, environment, nativeModels } = getController()
+  const { settings, environment, nativeModels, service, store } = getController()
   const configuration = settings.get(p)
   const components = await environment.inspect()
   const connectionProfile = (provider: AgentProvider) => {
@@ -222,6 +279,9 @@ async function setup(p?: AgentProvider): Promise<AgentSetup> {
     }
   }
   return {
+    historyCleanupPending: store.historyCleanupPending(),
+    running: service.running,
+    configurationBusy,
     configuration,
     connectionProfiles: { claude: connectionProfile('claude'), codex: connectionProfile('codex') },
     nativeControls:
@@ -238,15 +298,43 @@ export function setupAgentIPC(): void {
     if (reply.success) controller?.documents.reply(event.sender, reply.data)
   })
   ipcMain.handle(IpcChannels.AgentCommand, async (event, value: unknown) => {
+    let releaseConfiguration: (() => void) | undefined
     try {
+      const parsed = COMMAND.safeParse(value)
+      if (!parsed.success) throw new Error('AGENT_INVALID_COMMAND')
+      const command = parsed.data
+      const fromSettings = event.sender === getSettingsWindow()?.webContents
       if (
-        event.sender !== getMainWindow()?.webContents ||
+        (event.sender !== getMainWindow()?.webContents &&
+          !(fromSettings && SETTINGS_COMMANDS.has(command.action))) ||
         event.senderFrame !== event.sender.mainFrame
       )
         throw new Error('Invalid agent sender')
-      const command = COMMAND.parse(value)
-      const { settings, environment, nativeModels, apiModels, service, store, journal, intake } =
-        getController()
+      const {
+        settings,
+        environment,
+        nativeModels,
+        apiModels,
+        service,
+        store,
+        journal,
+        intake,
+        images,
+      } = getController()
+      if (CONFIGURATION_COMMANDS.has(command.action)) {
+        if (configurationBusy || service.running) throw new Error('AGENT_CONFIGURATION_BUSY')
+        service.assertAvailable()
+        configurationBusy = true
+        notifySettings({ kind: 'configuration-busy', value: true })
+        releaseConfiguration = () => {
+          service.resume('configuration')
+          configurationBusy = false
+          notifySettings({ kind: 'configuration-busy', value: false })
+        }
+        if (command.action === 'provider') suspensions.add('configuration')
+        if (command.action === 'set-access' || command.action === 'remove-api-key')
+          await service.suspend('configuration')
+      }
       const root = activeWorkspaceRoot()
       if (
         'workspaceRoot' in command &&
@@ -277,6 +365,20 @@ export function setupAgentIPC(): void {
       )
         journal.reconcileAttachments()
       switch (command.action) {
+        case 'image-storage':
+          result = { imageStorage: { bytes: await images.size() } }
+          break
+        case 'clear-images':
+          await service.maintainHistory(() => images.clear())
+          result = { imageStorage: { bytes: 0 }, imagesCleared: true }
+          break
+        case 'conversation-image-preview': {
+          const image = agentImageSource(command.source)
+          if (image?.kind !== 'conversation') throw new Error('Invalid conversation image')
+          store.get(image.conversationId)
+          result = { imagePreview: await images.read(command.source) }
+          break
+        }
         case 'image-preview':
           result = { imagePreview: await readAgentImage(command.workspaceRoot, command.source) }
           break
@@ -303,7 +405,8 @@ export function setupAgentIPC(): void {
         }
         case 'drop-attachments':
         case 'paste-attachments': {
-          if (suspensions.size || !root) throw new Error('Agent workspace is closing')
+          service.assertAvailable()
+          if (!root) throw new Error('Agent workspace is closing')
           const sources =
             command.action === 'drop-attachments' ? command.files : getClipboardFiles()
           // Read image bytes before awaiting file IO so another copy cannot replace this paste.
@@ -364,7 +467,6 @@ export function setupAgentIPC(): void {
           result = { attachment: intake.get(command.workspaceRoot, command.attachmentId) }
           break
         case 'prepare':
-          if (suspensions.size) throw new Error('Agent workspace is closing')
           await service.prepare(command.conversationId)
           result = {
             setup: await setup(service.open(command.conversationId).conversation.provider),
@@ -385,7 +487,7 @@ export function setupAgentIPC(): void {
         }
         case 'native-options':
         case 'native-option':
-          if (suspensions.size) throw new Error('Agent workspace is closing')
+          service.assertAvailable()
           await nativeModels.load(
             command.provider,
             command.action === 'native-option'
@@ -415,7 +517,7 @@ export function setupAgentIPC(): void {
           break
         case 'install':
           await environment.install(command.provider)
-          result = { setup: await setup() }
+          result = { setup: await setup(command.provider) }
           break
         case 'cancel-install':
           environment.cancel(command.provider)
@@ -436,15 +538,17 @@ export function setupAgentIPC(): void {
           break
         }
         case 'set-access': {
-          await service.suspend('configuration')
-          try {
-            settings.setAccess(command.provider, command.access)
-          } finally {
-            service.resume('configuration')
-          }
+          settings.setAccess(command.provider, command.access)
           result = { setup: await setup(command.provider) }
           break
         }
+        case 'remove-api-key':
+          settings.removeApiKey(command.provider)
+          result = { setup: await setup(command.provider) }
+          break
+        case 'api-key-hint':
+          result = { apiKeyHint: settings.keyHint(command.provider) }
+          break
         case 'test-connection':
         case 'configure': {
           const saved = settings.get(command.provider)
@@ -463,6 +567,7 @@ export function setupAgentIPC(): void {
           } catch (error) {
             if (error instanceof Error && error.message === 'AGENT_API_AUTH_FAILED') {
               settings.invalidateApiVerification(validated)
+              notifySettings({ kind: 'configuration', provider: command.provider }, event.sender)
               return {
                 success: false,
                 error: error.message,
@@ -475,12 +580,11 @@ export function setupAgentIPC(): void {
             result = {}
             break
           }
+          // A conversation may have started while the credential was being verified.
+          service.assertAvailable()
+          if (service.running) throw new Error('AGENT_CONFIGURATION_BUSY')
           await service.suspend('configuration')
-          try {
-            settings.saveVerifiedApi(validated)
-          } finally {
-            service.resume('configuration')
-          }
+          settings.saveVerifiedApi(validated)
           result = { setup: await setup(command.provider) }
           break
         }
@@ -506,13 +610,40 @@ export function setupAgentIPC(): void {
           break
         case 'delete-message':
         case 'clear-history':
-          await service.removeHistory(
-            command.action === 'delete-message' ? command.messageId : undefined,
-          )
-          if (command.action === 'clear-history') await journal.clearBackups()
-          result = {
-            history: store.history(),
-            ...(root ? { view: service.current(root, settings.get().provider) } : {}),
+        case 'retry-history-cleanup':
+          await service.maintainHistory(async () => {
+            if (command.action === 'delete-message') {
+              store.deleteMessage(command.messageId)
+              return
+            }
+            if (command.action === 'clear-history') store.clearHistory()
+            if (store.historyCleanupPending()) {
+              const owners = store.historyFileOwners()
+              const [backups, artifacts] = await Promise.allSettled([
+                journal.clearBackups(owners.backups),
+                images.clear(owners.images),
+              ])
+              for (const [kind, outcome] of [
+                ['backups', backups],
+                ['images', artifacts],
+              ] as const) {
+                if (outcome.status === 'rejected') {
+                  // Filesystem error messages can contain private paths.
+                  console.warn(
+                    'Agent history cleanup failed',
+                    kind,
+                    (outcome.reason as NodeJS.ErrnoException | null)?.code ?? 'UNKNOWN',
+                  )
+                }
+              }
+              if (backups.status === 'fulfilled' && artifacts.status === 'fulfilled')
+                store.finishHistoryCleanup()
+            }
+            result.historyCleanupPending = store.historyCleanupPending()
+          })
+          if (command.action !== 'retry-history-cleanup') {
+            result.history = store.history()
+            if (root) result.view = service.current(root, settings.get().provider)
           }
           break
         case 'provider':
@@ -552,12 +683,47 @@ export function setupAgentIPC(): void {
           )
           break
       }
+      if (
+        result.setup &&
+        command.action !== 'setup' &&
+        command.action !== 'prepare' &&
+        command.action !== 'native-options'
+      )
+        notifySettings(
+          { kind: 'configuration', provider: result.setup.configuration.provider },
+          event.sender,
+        )
+      if (command.action === 'check-sign-in' && result.authentication)
+        notifySettings(
+          {
+            kind: 'authentication',
+            provider: command.provider,
+            authentication: result.authentication,
+          },
+          event.sender,
+        )
+      if (
+        command.action === 'clear-images' ||
+        command.action === 'clear-history' ||
+        command.action === 'retry-history-cleanup'
+      )
+        notifySettings(
+          {
+            kind: command.action === 'clear-history' ? 'history' : 'images',
+            ...(result.historyCleanupPending !== undefined && {
+              historyCleanupPending: result.historyCleanupPending,
+            }),
+          },
+          event.sender,
+        )
       return { success: true, data: result }
     } catch (error) {
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Agent request failed',
       }
+    } finally {
+      releaseConfiguration?.()
     }
   })
   app.on('will-quit', () => {

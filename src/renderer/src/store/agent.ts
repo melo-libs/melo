@@ -21,6 +21,7 @@ import { appStore } from './appStore'
 import { workspacePathAtom } from './workspace'
 import { activeTabIdAtom } from './editor'
 import { handleAgentDocument } from './documentSession'
+import { agentImageVersionAtom } from './agentImages'
 
 const agentFilingsAtom = atom(new Map<string, AgentFiling>())
 const cacheFilingsAtom = atom(null, (get, set, messages: AgentMessage[]) => {
@@ -75,6 +76,12 @@ export const agentIntakeAtom = atom<{
 } | null>(null)
 const agentRuntimeNoticeAtom = atom<'ready' | 'error' | null>(null)
 export const agentSetupAtom = atom<AgentSetup | null>(null)
+export const agentRunningAtom = atom(false)
+export const agentConfigurationBusyAtom = atom(false)
+export const agentSettingsErrorAtom = atom('')
+export const agentSettingsProviderAtom = atom<AgentProvider | null>(null)
+let runningGeneration = 0
+let configurationGeneration = 0
 export const agentNativeCatalogsAtom = atom<
   Partial<
     Record<
@@ -234,7 +241,14 @@ export const agentMessagesAtom = atom((get) => {
 let setupGeneration = 0
 const catalogGenerations: Record<AgentProvider, number> = { claude: 0, codex: 0 }
 let historyGeneration = 0
+function applyHistoryCleanup(pending?: boolean) {
+  if (pending !== undefined)
+    appStore.set(agentSetupAtom, (setup) => setup && { ...setup, historyCleanupPending: pending })
+}
+
 export async function agentCommand(command: AgentCommand): Promise<AgentCommandResult> {
+  const runningRequest = runningGeneration
+  const configurationRequest = configurationGeneration
   const metadata = command.action === 'prepare' || command.action === 'native-options'
   const catalogProvider =
     command.action === 'prepare'
@@ -252,6 +266,7 @@ export async function agentCommand(command: AgentCommand): Promise<AgentCommandR
     'setup',
     'select-provider',
     'set-access',
+    'remove-api-key',
     'configure',
     'install',
     'native-option',
@@ -271,6 +286,16 @@ export async function agentCommand(command: AgentCommand): Promise<AgentCommandR
     throw new Error(response.error ?? 'Agent request failed')
   }
   if (command.action === 'clear-history') appStore.set(agentFilingsAtom, new Map())
+  if (command.action === 'setup' && response.data.setup && generation === setupGeneration) {
+    appStore.set(agentSettingsErrorAtom, '')
+    if (runningRequest === runningGeneration)
+      appStore.set(agentRunningAtom, !!response.data.setup.running)
+    if (configurationRequest === configurationGeneration)
+      appStore.set(agentConfigurationBusyAtom, !!response.data.setup.configurationBusy)
+  }
+  applyHistoryCleanup(response.data.historyCleanupPending)
+  if (response.data.imagesCleared || response.data.historyCleanupPending !== undefined)
+    appStore.set(agentImageVersionAtom, (version) => version + 1)
   if (response.data.view) appStore.set(cacheFilingsAtom, response.data.view.messages)
   if (response.data.history) appStore.set(cacheFilingsAtom, response.data.history.messages)
   if (response.data.intake?.workspaceRoot === appStore.get(workspacePathAtom))
@@ -378,8 +403,7 @@ export function openAgent(
 
 /** One app-level subscription also serves document requests when the chat is
  * hidden. Hiding a window must not orphan an in-flight approved edit. */
-export function connectAgent(): () => void {
-  const requests = new Map<string, AbortController>()
+export function connectAgentSettings(): () => void {
   const offComponents = window.api.on(IpcChannels.OnAgentComponents, (components) => {
     const current = appStore.get(agentSetupAtom)
     if (!current) return
@@ -428,6 +452,74 @@ export function connectAgent(): () => void {
       })
     },
   )
+  const offSettings = window.api.on(IpcChannels.OnAgentSettingsChanged, (change) => {
+    if (change.kind === 'running') {
+      runningGeneration++
+      appStore.set(agentRunningAtom, change.value)
+      return
+    }
+    if (change.kind === 'configuration-busy') {
+      configurationGeneration++
+      appStore.set(agentConfigurationBusyAtom, change.value)
+      return
+    }
+    if (change.kind === 'authentication') {
+      appStore.set(agentAccountsAtom, (accounts) => ({
+        ...accounts,
+        [change.provider]: change.authentication,
+      }))
+      return
+    }
+    if (change.kind === 'images' || change.kind === 'history') {
+      applyHistoryCleanup(change.historyCleanupPending)
+      appStore.set(agentImageVersionAtom, (version) => version + 1)
+    }
+    if (change.kind === 'configuration') {
+      const provider =
+        appStore.get(agentSettingsProviderAtom) ??
+        appStore.get(agentViewAtom)?.conversation.provider ??
+        appStore.get(agentSetupAtom)?.configuration.provider ??
+        change.provider
+      const refresh = agentCommand({ action: 'setup', provider })
+      const generation = setupGeneration
+      void refresh.catch((error) => {
+        if (generation === setupGeneration)
+          appStore.set(
+            agentSettingsErrorAtom,
+            error instanceof Error ? error.message : 'Agent request failed',
+          )
+      })
+      return
+    }
+    if (change.kind !== 'history') return
+    const refresh = async () => {
+      historyGeneration++
+      appStore.set(agentHistoryAtom, null)
+      appStore.set(agentViewAtom, null)
+      const root = appStore.get(workspacePathAtom)
+      if (root) {
+        await agentCommand({ action: 'current', workspaceRoot: root })
+        await agentCommand({ action: 'history' })
+      }
+      appStore.set(agentSettingsErrorAtom, '')
+    }
+    void refresh().catch((error) =>
+      appStore.set(
+        agentSettingsErrorAtom,
+        error instanceof Error ? error.message : 'Agent request failed',
+      ),
+    )
+  })
+  return () => {
+    offComponents()
+    offVerification()
+    offSettings()
+  }
+}
+
+export function connectAgent(): () => void {
+  const disconnectSettings = connectAgentSettings()
+  const requests = new Map<string, AbortController>()
   const offView = window.api.on(IpcChannels.OnAgentView, (view) => {
     appStore.set(cacheFilingsAtom, view.messages)
     if (view.conversation.workspaceRoot !== appStore.get(workspacePathAtom)) return
@@ -455,8 +547,7 @@ export function connectAgent(): () => void {
       .finally(() => requests.delete(request.id))
   })
   return () => {
-    offComponents()
-    offVerification()
+    disconnectSettings()
     offView()
     offDocument()
     for (const controller of requests.values()) controller.abort()

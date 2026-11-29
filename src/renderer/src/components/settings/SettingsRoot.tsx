@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
-import { settingsAtom } from '../../store/settings'
+import { settingsAtom, settingsTargetAtom } from '../../store/settings'
+import { connectAgentSettings } from '../../store/agent'
+import { AIPane } from './AIPane'
+import { Toaster } from '../Toaster'
 import { MeloLogo } from '../MeloLogo'
 import { SettingsIcon } from './SettingsIcon'
 import {
@@ -54,6 +57,7 @@ const GROUPS: { groupKey: string; items: Category[] }[] = [
         icon: 'editor',
         Pane: EditorPane,
       },
+      { id: 'ai', labelKey: 'prefs.ai', subKey: 'prefs.aiSub', icon: 'ai', Pane: AIPane },
     ],
   },
   {
@@ -95,7 +99,14 @@ const NAV_KEY = 'melo.settings.nav'
 export const SettingsRoot = () => {
   const { t } = useTranslation()
   const settings = useAtomValue(settingsAtom)
-  const [active, setActive] = useState(() => localStorage.getItem(NAV_KEY) ?? 'general')
+  const target = useAtomValue(settingsTargetAtom)
+  const [active, setActive] = useState(
+    () => target?.section ?? localStorage.getItem(NAV_KEY) ?? 'general',
+  )
+  useEffect(() => {
+    if (target) setActive(target.section)
+  }, [target])
+  useEffect(connectAgentSettings, [])
   useEffect(() => localStorage.setItem(NAV_KEY, active), [active])
 
   // This window paints its own theme — it has no App shell above it.
@@ -157,6 +168,7 @@ export const SettingsRoot = () => {
           <Pane />
         </div>
       </main>
+      <Toaster />
     </div>
   )
 }

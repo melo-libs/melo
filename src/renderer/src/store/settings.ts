@@ -1,6 +1,6 @@
 import { atom } from 'jotai'
 import { IpcChannels } from '@shared/types/ipc'
-import { DEFAULT_SETTINGS, type AppSettings } from '@shared/types/settings'
+import { DEFAULT_SETTINGS, type AppSettings, type SettingsTarget } from '@shared/types/settings'
 import { appStore } from './appStore'
 
 /* ============================================================
@@ -11,6 +11,7 @@ import { appStore } from './appStore'
    ============================================================ */
 
 export const settingsAtom = atom<AppSettings>(DEFAULT_SETTINGS)
+export const settingsTargetAtom = atom<SettingsTarget | null>(null)
 
 /* Writes in flight from THIS window. While any are pending, broadcast
    echoes are ignored — a full-object echo for write A arriving after
@@ -20,11 +21,19 @@ let pendingWrites = 0
 
 /** One-time hydration + subscription; called from main.tsx before render. */
 export async function syncSettings(): Promise<void> {
+  let navigated = false
+  window.api.on(IpcChannels.OnSettingsNavigate, (target) => {
+    navigated = true
+    appStore.set(settingsTargetAtom, target)
+  })
   window.api.on(IpcChannels.OnSettingsChanged, ({ settings }) => {
     if (pendingWrites === 0) appStore.set(settingsAtom, settings)
   })
   const res = await window.api.invoke(IpcChannels.InvokeGetSettings, undefined)
-  if (res.success && res.data) appStore.set(settingsAtom, res.data.settings)
+  if (res.success && res.data) {
+    appStore.set(settingsAtom, res.data.settings)
+    if (!navigated) appStore.set(settingsTargetAtom, res.data.target ?? null)
+  }
 }
 
 export function setSetting<K extends keyof AppSettings>(key: K, value: AppSettings[K]): void {

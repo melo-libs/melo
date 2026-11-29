@@ -288,3 +288,28 @@ it('migrates legacy approval payloads once without dropping previews or complete
     rmSync(directory, { recursive: true, force: true })
   }
 })
+
+it('remembers unfinished history cleanup across a restart and protects later file owners', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'melo-cleanup-'))
+  const file = path.join(directory, 'history.db')
+  let store = new ConversationStore(file)
+  try {
+    store.create('/old', 'claude')
+    store.clearHistory()
+    store.close()
+    store = new ConversationStore(file)
+    expect(store.historyCleanupPending()).toBe(true)
+    const next = store.create('/new', 'codex')
+    store.writeChange('new-change', next.id, next.workspaceRoot, '{}')
+    expect(store.historyFileOwners()).toEqual({
+      images: new Set([next.id]),
+      backups: new Set(['new-change']),
+    })
+    store.finishHistoryCleanup()
+    expect(store.historyCleanupPending()).toBe(false)
+    expect(store.get(next.id)).toEqual(next)
+  } finally {
+    store.close()
+    rmSync(directory, { recursive: true, force: true })
+  }
+})

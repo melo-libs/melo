@@ -30,6 +30,7 @@ export function createRuntimeFactory(options: {
   ): Promise<NonNullable<AgentConfiguration['native']>>
   apiKey(provider: AgentConfiguration['provider']): string | undefined
   tools(request: RuntimeRequest): Promise<Tools>
+  imageDirectory?(conversationId: string): Promise<string>
   onApiAuthenticationFailed?(configuration: AgentConfiguration, apiKey: string): void
 }): RuntimeFactory {
   const host = new HarnessProcess()
@@ -205,6 +206,11 @@ export function createRuntimeFactory(options: {
           toolPresentations.clear()
           try {
             request.signal.throwIfAborted()
+            if (options.imageDirectory) {
+              const directory = await options.imageDirectory(request.conversation.id)
+              request.signal.throwIfAborted()
+              text = `Conversation image storage: ${JSON.stringify(directory)}. Put final images generated for this chat here, never in the user's workspace unless they explicitly request saving there. Use a new filename for each image. Display them with ![description](melo-image:${request.conversation.id}/URL_ENCODED_FILENAME), replacing URL_ENCODED_FILENAME with the actual encoded basename. These are chat images, not saved notes. Intermediate scripts and conversions still belong in $TMPDIR. Remote image URLs can be displayed directly without saving a copy. If a chat image has been cleared, do not claim it still exists or silently regenerate it.\n\n${text}`
+            }
             const response = await active.prompt([{ type: 'text', text }])
             completed = response.stopReason !== 'cancelled'
           } catch (error) {

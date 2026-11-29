@@ -78,7 +78,7 @@ import path from 'path'
 import fs from 'fs-extra'
 import { LAST_DIRECTORY_KEY, preferences } from '../preferences'
 import { getSettings, updateSettings } from '../settings'
-import { openSettingsWindow } from '../settingsWindow'
+import { openSettingsWindow, takeSettingsTarget } from '../settingsWindow'
 import { getMainWindow } from '../windows'
 import { updateManager } from '../updater'
 import { closeUpdateWindow } from '../updateWindow'
@@ -734,16 +734,27 @@ export const ipcHandlers: { [K in IpcChannels]?: IpcHandler<K> } = {
     return { success: true, data: { resolved } }
   },
 
-  [IpcChannels.InvokeGetSettings]: async () => {
-    return { success: true, data: { settings: getSettings() } }
+  [IpcChannels.InvokeGetSettings]: async (event) => {
+    return {
+      success: true,
+      data: { settings: getSettings(), target: takeSettingsTarget(event.sender) },
+    }
   },
 
   [IpcChannels.InvokeSetSettings]: async (_, args) => {
     return { success: true, data: { settings: updateSettings(args.patch) } }
   },
 
-  [IpcChannels.InvokeOpenSettingsWindow]: async () => {
-    openSettingsWindow()
+  [IpcChannels.InvokeOpenSettingsWindow]: async (_, args) => {
+    const target = z
+      .object({
+        section: z.literal('ai'),
+        provider: z.enum(['claude', 'codex']).optional(),
+        access: z.literal('api').optional(),
+      })
+      .optional()
+      .parse(args)
+    openSettingsWindow(target)
     return { success: true }
   },
 

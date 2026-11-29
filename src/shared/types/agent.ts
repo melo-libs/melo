@@ -109,6 +109,7 @@ export interface AgentConfiguration {
   baseUrl: string
   model: string
   apiVerified?: boolean
+  apiKeyHint?: string
   hasApiKey: boolean
   apiService?: AgentApiServiceId
   native?: AgentNativePreferences
@@ -136,6 +137,9 @@ export interface AgentComponent {
 export type AgentComponents = Record<AgentProvider, AgentComponent>
 
 export interface AgentSetup {
+  historyCleanupPending?: boolean
+  running?: boolean
+  configurationBusy?: boolean
   configuration: AgentConfiguration
   connectionProfiles?: Record<AgentProvider, AgentConnectionProfile>
   nativeControls?: AgentModelControl[]
@@ -169,6 +173,8 @@ export type AgentCommand =
     }
   | { action: 'test-connection'; provider: AgentProvider }
   | { action: 'set-access'; provider: AgentProvider; access: 'native' | 'api' }
+  | { action: 'remove-api-key'; provider: AgentProvider }
+  | { action: 'api-key-hint'; provider: AgentProvider }
   | {
       action: 'configure'
       provider: AgentProvider
@@ -183,6 +189,9 @@ export type AgentCommand =
   | { action: 'drop-attachments'; workspaceRoot: string; files: string[] }
   | { action: 'attachment-preview'; workspaceRoot: string; attachmentId: string }
   | { action: 'image-preview'; workspaceRoot: string; source: string }
+  | { action: 'conversation-image-preview'; source: string }
+  | { action: 'image-storage' }
+  | { action: 'clear-images' }
   | { action: 'attachment-image-preview'; workspaceRoot: string; attachmentId: string }
   | { action: 'draft-attachments'; workspaceRoot: string }
   | { action: 'remove-attachment'; workspaceRoot: string; attachmentId: string }
@@ -191,6 +200,7 @@ export type AgentCommand =
   | { action: 'search-history'; query: string; before?: number }
   | { action: 'delete-message'; messageId: string }
   | { action: 'clear-history' }
+  | { action: 'retry-history-cleanup' }
   | { action: 'provider'; conversationId: string; provider: AgentProvider }
   | { action: 'send'; conversationId: string; text: string; context: AgentContext }
   | { action: 'cancel'; conversationId: string }
@@ -205,8 +215,12 @@ export type AgentCommand =
   | { action: 'undo-filing'; conversationId: string; batchId: string }
 
 export interface AgentCommandResult {
+  apiKeyHint?: string
   attachmentPreview?: string
   imagePreview?: string
+  imageStorage?: { bytes: number }
+  imagesCleared?: boolean
+  historyCleanupPending?: boolean
   intakeErrors?: { name: string; error: string }[]
   intakeHandled?: boolean
   intake?: { workspaceRoot: string; attachments: AgentAttachment[] }
@@ -218,6 +232,12 @@ export interface AgentCommandResult {
   history?: AgentHistoryPage
   search?: AgentHistorySearch
 }
+
+export type AgentSettingsChange =
+  | { kind: 'configuration'; provider: AgentProvider }
+  | { kind: 'authentication'; provider: AgentProvider; authentication: AgentAuthentication }
+  | { kind: 'images' | 'history'; historyCleanupPending?: boolean }
+  | { kind: 'configuration-busy' | 'running'; value: boolean }
 
 export interface AgentDocumentSnapshot {
   content: string
