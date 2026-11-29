@@ -5,6 +5,12 @@
    files translate them at render, consumers switch on them.
    ============================================================ */
 
+export interface SettingsTarget {
+  section: 'ai'
+  provider?: 'claude' | 'codex'
+  access?: 'api'
+}
+
 export interface AppSettings {
   /** Where a note created without explicit context lands. */
   newNoteLocation: 'inbox' | 'current'

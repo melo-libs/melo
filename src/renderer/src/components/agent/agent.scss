@@ -359,7 +359,7 @@
     flex-shrink: 0;
     border-radius: 16px;
   }
-  .ui-button-primary {
+  .ui-button-primary:not(:disabled) {
     background: var(--ink);
     color: var(--paper);
     border-color: transparent;
@@ -1346,8 +1346,7 @@
   }
 }
 @container (max-width: 420px) {
-  .agent-runtime-select .sel-icon,
-  .agent-model .sel-icon {
+  .agent-runtime-select .sel-icon {
     display: none;
   }
 }
@@ -1582,12 +1581,6 @@
     flex-shrink: 0;
   }
 }
-.agent-body-settings {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  overflow: hidden;
-}
 .agent-settings {
   display: flex;
   flex-direction: column;
@@ -1607,7 +1600,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin: 10px 0;
+    margin: 0;
     color: var(--ink-2);
     font-size: 12px;
     .sel-btn {
@@ -1626,23 +1619,133 @@
   }
   small {
     color: var(--ink-3);
-    font-size: 11px;
+    font-size: 12px;
+    line-height: 18px;
   }
-  .ui-button {
-    border-radius: 16px;
-  }
-  .ui-button-primary {
+  .ui-button-primary:not(:disabled) {
     background: var(--ink);
     border-color: transparent;
     color: var(--paper);
   }
 }
 .agent-settings-fields {
+  min-width: 0;
+}
+.agent-settings .agent-settings-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0 0 16px;
+  padding: 0;
+  font-size: 14px;
+  line-height: 20px;
+  strong {
+    font-weight: 600;
+    color: var(--ink);
+  }
+  > span {
+    color: var(--ink-3);
+    font-size: 12px;
+    font-weight: 400;
+  }
+}
+.agent-connection-section,
+.agent-model-section {
+  border-top: 1px solid var(--hairline);
+  margin-top: 24px;
+  padding-top: 24px;
+}
+.agent-connection-card {
+  position: relative;
+  padding: 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--paper-2) 45%, var(--paper));
+  > label {
+    margin-top: 18px;
+  }
+  > small {
+    display: block;
+    margin-top: 6px;
+  }
+  .agent-auth {
+    padding: 0;
+    background: transparent;
+  }
+}
+.agent-api-model-control,
+.agent-key-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  > input,
+  > .sel-btn {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+  }
+  > .ui-button {
+    flex-shrink: 0;
+    min-width: 0;
+  }
+}
+.agent-key-field {
+  margin-top: 18px;
+  > label {
+    margin-bottom: 6px;
+  }
+  > small {
+    display: block;
+    margin-top: 6px;
+  }
+  > .agent-key-note {
+    display: flex;
+  }
+}
+.agent-saved-key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 24px;
-  scrollbar-gutter: stable;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  > span:first-child {
+    flex: 1;
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.agent-key-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.agent-api-advanced {
+  margin-top: 20px;
+  summary {
+    color: var(--ink-2);
+    font-size: 12px;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+    &:focus-visible {
+      outline: 2px solid var(--accent-line);
+      outline-offset: 4px;
+    }
+  }
+  > label {
+    margin-top: 12px;
+  }
 }
 .agent-key-note,
 .agent-test-success {
@@ -1657,13 +1760,7 @@
   align-items: flex-start;
 }
 .agent-api-model-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  .ui-button {
-    flex-shrink: 0;
-  }
+  margin-top: 8px;
 }
 .agent-test-row {
   display: flex;
@@ -1676,22 +1773,13 @@
   color: var(--tour-success);
   font-size: 12px;
 }
-.agent-settings-back > svg {
-  transform: rotate(180deg);
-}
 .agent-tool-choice {
-  margin: 0 0 18px;
+  margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
   > p {
     margin: 8px 0 0;
-  }
-  legend {
-    margin-bottom: 8px;
-    padding: 0;
-    color: var(--ink-3);
-    font-size: 12px;
   }
 }
 .agent-tool-cards {
@@ -1699,25 +1787,50 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
+.agent-settings .agent-tool-cards {
+  gap: 12px;
+}
+.agent-settings .agent-harness-card {
+  min-width: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  &[data-inspected='true'] {
+    border-color: var(--ink-2);
+    box-shadow:
+      inset 0 0 0 0.5px var(--ink-2),
+      var(--shadow-sm);
+  }
+  &[data-inspected='true'] .agent-tool-status {
+    &[data-state='api-connected'],
+    &[data-state='signed-in'] {
+      color: var(--status-success);
+    }
+  }
+  .agent-tool-icon {
+    width: 36px;
+    height: 36px;
+  }
+  .agent-tool-status {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+}
 .agent-settings .agent-tool-card.ui-button {
   display: flex;
   justify-content: flex-start;
   gap: 10px;
   min-width: 0;
-  min-height: 56px;
+  width: 100%;
+  min-height: 80px;
   height: auto;
-  padding: 10px;
-  border: 1px solid var(--hairline);
+  padding: 14px;
+  border: 0;
   border-radius: var(--r-lg);
   background: var(--paper);
   color: var(--ink);
   text-align: left;
   white-space: normal;
   box-shadow: none;
-  &[aria-pressed='true'] {
-    border-color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--ink);
-  }
 }
 .agent-tool-icon {
   display: flex;
@@ -1783,40 +1896,10 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
   > span {
-    color: var(--ink-3);
+    color: var(--ink-2);
     font-size: 12px;
-  }
-  .seg {
-    display: flex;
-    gap: 2px;
-    padding: 3px;
-    border-radius: var(--r-md);
-    background: var(--paper-2);
-  }
-  .seg-opt {
-    flex: 1;
-    min-height: 30px;
-    padding: 4px 10px;
-    border: 0;
-    border-radius: var(--r-sm);
-    background: transparent;
-    color: var(--ink-3);
-    font: inherit;
-    font-size: 12px;
-    transition:
-      background 120ms var(--ease),
-      color 120ms var(--ease),
-      box-shadow 120ms var(--ease);
-    &[data-state='on'] {
-      background: var(--paper);
-      color: var(--ink);
-      box-shadow: var(--shadow-sm);
-    }
-    &:disabled {
-      opacity: 0.5;
-    }
   }
 }
 .agent-auth {

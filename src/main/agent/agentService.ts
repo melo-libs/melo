@@ -35,6 +35,9 @@ interface LiveConversation {
 
 export class AgentService {
   private readonly live = new Map<string, LiveConversation>()
+  get running(): boolean {
+    return [...this.live.values()].some((live) => live.turn || live.completion)
+  }
   constructor(
     private readonly store: ConversationStore,
     private readonly memory: MemoryService,
@@ -62,13 +65,15 @@ export class AgentService {
     return existing ? this.open(existing.id) : this.create(workspaceRoot, provider)
   }
 
-  async removeHistory(messageId?: string): Promise<void> {
-    if ([...this.live.values()].some((live) => live.turn || live.completion))
-      throw new Error('Stop the current turn before deleting history')
-    await this.suspend('history')
+  async maintainHistory(operation: () => Promise<void>): Promise<void> {
+    if (
+      this.suspensions.has('history') ||
+      [...this.live.values()].some((live) => live.turn || live.completion)
+    )
+      throw new Error('AGENT_HISTORY_BUSY')
     try {
-      if (messageId) this.store.deleteMessage(messageId)
-      else this.store.clearHistory()
+      await this.suspend('history')
+      await operation()
     } finally {
       this.resume('history')
     }
@@ -104,6 +109,10 @@ export class AgentService {
 
   resume(reason = 'workspace'): void {
     this.suspensions.delete(reason)
+  }
+
+  pause(reason: string): void {
+    this.suspensions.add(reason)
   }
 
   async prepare(id: string): Promise<void> {

@@ -218,7 +218,12 @@ it('does not show unsupported reasoning controls after discovery, or fetch nativ
     createElement(AgentModelMenu, {
       setup: {
         ...setup,
-        configuration: { ...setup.configuration, access: 'api', model: 'api-model' },
+        configuration: {
+          ...setup.configuration,
+          access: 'api',
+          apiService: 'deepseek',
+          model: 'api-model',
+        },
       },
       modelLoad: { status: 'error', message: 'Old native error' },
       disabled: false,
@@ -229,6 +234,7 @@ it('does not show unsupported reasoning controls after discovery, or fetch nativ
   expect(Select).toHaveBeenCalledTimes(1)
   const model = vi.mocked(Select).mock.calls[0][0]
   expect(model.value).toBe('api-model')
+  expect(model.icon).toBeUndefined()
   expect(model.loading).toBe(false)
   expect(model.action).toBeUndefined()
   model.onOpenChange!(true)

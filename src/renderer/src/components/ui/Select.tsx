@@ -8,6 +8,7 @@ import './select.scss'
 export interface Option<T extends string> {
   value: T
   label: string
+  icon?: ReactNode
 }
 
 export function Select<T extends string>({
@@ -16,6 +17,7 @@ export function Select<T extends string>({
   onChange,
   onOpenChange,
   disabled = false,
+  variant = 'compact',
   label,
   icon,
   className,
@@ -36,6 +38,7 @@ export function Select<T extends string>({
   onOpenChange?: (open: boolean) => void
   onChange?: (v: T) => void
   disabled?: boolean
+  variant?: 'compact' | 'field'
   label?: string
   icon?: ReactNode
   className?: string
@@ -52,15 +55,16 @@ export function Select<T extends string>({
   displayValue?: string
 }) {
   const current = options.find((o) => o.value === value) ?? options[0]
+  const triggerIcon = icon ?? current?.icon
   return (
     <DropdownMenu.Root onOpenChange={onOpenChange}>
       <DropdownMenu.Trigger
-        className={cn('sel-btn', className)}
+        className={cn('sel-btn', variant === 'field' && 'sel-btn-field', className)}
         disabled={disabled}
         aria-label={label}
         title={displayValue ?? current?.label ?? placeholder}
       >
-        {icon && <span className="sel-icon">{icon}</span>}
+        {triggerIcon && <span className="sel-icon">{triggerIcon}</span>}
         <span className="sel-value">{displayValue ?? current?.label ?? placeholder ?? ''}</span>
         <span className="sel-chev">
           <Icon name="chev" size={12} />
@@ -68,7 +72,7 @@ export function Select<T extends string>({
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          className={cn('sel-pop', contentClassName)}
+          className={cn('sel-pop', variant === 'field' && 'sel-pop-field', contentClassName)}
           side={side}
           align={align}
           sideOffset={5}
@@ -98,7 +102,10 @@ export function Select<T extends string>({
                 className={cn('sel-opt', o.value === value && 'sel-active')}
                 onSelect={() => onChange?.(o.value)}
               >
-                <span>{o.label}</span>
+                <span className="sel-option-label">
+                  {o.icon && <span className="sel-icon">{o.icon}</span>}
+                  <span className="sel-option-text">{o.label}</span>
+                </span>
                 <span className="sel-ck">
                   <Icon name="tick" size={14} />
                 </span>

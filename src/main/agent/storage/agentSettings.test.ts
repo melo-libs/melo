@@ -13,6 +13,74 @@ vi.mock('electron', () => ({
   },
 }))
 
+it('exposes only a masked identifier for new and older saved keys and hides short keys completely', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'melo-agent-settings-'))
+  try {
+    const settings = new AgentSettings(directory)
+    const key = 'sk-private-fixture-credential-abcd'
+    settings.saveVerifiedApi({
+      provider: 'claude',
+      baseUrl: 'https://api.example.com',
+      model: 'fixture',
+      apiKey: key,
+    })
+    expect(settings.get('claude').apiKeyHint).toBe('sk-••••••••abcd')
+    expect(JSON.stringify(settings.get('claude'))).not.toContain(key)
+    const file = path.join(directory, 'settings.json')
+    const legacy = JSON.parse(readFileSync(file, 'utf8'))
+    delete legacy.claude.apiKeyHint
+    writeFileSync(file, JSON.stringify(legacy))
+    const restored = new AgentSettings(directory)
+    expect(restored.get('claude').apiKeyHint).toBeUndefined()
+    expect(restored.keyHint('claude')).toBe('sk-••••••••abcd')
+    expect(new AgentSettings(directory).get('claude').apiKeyHint).toBe('sk-••••••••abcd')
+    restored.saveVerifiedApi({
+      provider: 'codex',
+      baseUrl: 'https://api.example.com',
+      model: 'fixture',
+      apiKey: 'short-key',
+    })
+    expect(restored.keyHint('codex')).toBe('••••••••')
+    restored.removeApiKey('claude')
+    expect(restored.keyHint('claude')).toBeUndefined()
+    expect(restored.get('claude').apiKeyHint).toBeUndefined()
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
+it('removes only the selected API credential and verification while preserving the other profile and native preferences', () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'melo-agent-settings-'))
+  try {
+    const settings = new AgentSettings(directory)
+    settings.saveNative('claude', { model: 'native-model' })
+    for (const provider of ['claude', 'codex'] as const)
+      settings.saveVerifiedApi({
+        provider,
+        baseUrl: 'https://fixture.example',
+        model: 'fixture',
+        apiKey: `${provider}-secret`,
+      })
+    settings.select('codex')
+    settings.removeApiKey('claude')
+    const restored = new AgentSettings(directory)
+    expect(restored.get().provider).toBe('codex')
+    expect(restored.get('claude')).toMatchObject({
+      access: 'native',
+      hasApiKey: false,
+      native: { model: 'native-model' },
+      baseUrl: 'https://fixture.example',
+      model: 'fixture',
+    })
+    expect(restored.get('claude').apiVerified).toBeUndefined()
+    expect(restored.key('claude')).toBeUndefined()
+    expect(restored.key('codex')).toBe('codex-secret')
+    expect(() => restored.setAccess('claude', 'api')).toThrow('AGENT_API_KEY_REQUIRED')
+  } finally {
+    rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 it('keeps separate encrypted API profiles while changing the selected harness', () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'melo-agent-settings-'))
   try {
@@ -29,6 +97,9 @@ it('keeps separate encrypted API profiles while changing the selected harness', 
       model: 'codex',
       apiKey: 'test-codex-secret',
     })
+    expect(settings.get().provider).toBe('claude')
+    settings.setAccess('codex', 'native')
+    expect(settings.get().provider).toBe('claude')
     settings.select('claude')
     const restored = new AgentSettings(directory)
     expect(restored.get().provider).toBe('claude')

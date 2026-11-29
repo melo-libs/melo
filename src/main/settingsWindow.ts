@@ -3,11 +3,20 @@ import { BrowserWindow, shell } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { nativeTheme } from 'electron'
 import { getSettings } from './settings'
+import { IpcChannels } from '../shared/types/ipc'
+import type { SettingsTarget } from '../shared/types/settings'
 
 let settingsWindow: BrowserWindow | null = null
+let target: SettingsTarget | undefined
 
-export const openSettingsWindow = (): void => {
+export const getSettingsWindow = () =>
+  settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null
+export const getSettingsTarget = () => target
+
+export const openSettingsWindow = (destination?: SettingsTarget): void => {
+  if (destination) target = destination
   if (settingsWindow && !settingsWindow.isDestroyed()) {
+    if (destination) settingsWindow.webContents.send(IpcChannels.OnSettingsNavigate, destination)
     if (settingsWindow.isMinimized()) settingsWindow.restore()
     settingsWindow.focus()
     return
@@ -40,6 +49,7 @@ export const openSettingsWindow = (): void => {
   settingsWindow.once('ready-to-show', () => settingsWindow?.show())
   settingsWindow.on('closed', () => {
     settingsWindow = null
+    target = undefined
   })
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     settingsWindow.loadURL(process.env['ELECTRON_RENDERER_URL'] + '#settings')

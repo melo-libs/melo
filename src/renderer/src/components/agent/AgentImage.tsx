@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { agentImageSource } from '@shared/agentImages'
+import { useAtomValue } from 'jotai'
+import { agentImageVersionAtom } from '../../store/agentImages'
 import { IpcChannels } from '@shared/types/ipc'
 import { openImageView } from '../editor/ImageLightbox'
 import { Icon } from '../Icon'
@@ -18,19 +20,23 @@ export function AgentImage({
 }) {
   const { t } = useTranslation()
   const image = useMemo(() => agentImageSource(source ?? ''), [source])
-  const local = !!attachmentId || image?.kind === 'workspace'
-  const key = `${workspaceRoot ?? ''}\0${attachmentId ?? source}`
+  const version = useAtomValue(agentImageVersionAtom)
+  const conversation = image?.kind === 'conversation'
+  const local = !!attachmentId || conversation || image?.kind === 'workspace'
+  const key = `${workspaceRoot ?? ''}\0${attachmentId ?? source}\0${conversation ? version : 0}`
   const [preview, setPreview] = useState<{ key: string; url?: string }>()
   const [failed, setFailed] = useState<string>()
   useEffect(() => {
-    if (!local || !workspaceRoot) return
+    if (!local || (!conversation && !workspaceRoot)) return
     let active = true
     void window.api
       .invoke(
         IpcChannels.AgentCommand,
-        attachmentId
-          ? { action: 'attachment-image-preview', workspaceRoot, attachmentId }
-          : { action: 'image-preview', workspaceRoot, source: source! },
+        conversation
+          ? { action: 'conversation-image-preview', source: source! }
+          : attachmentId
+            ? { action: 'attachment-image-preview', workspaceRoot: workspaceRoot!, attachmentId }
+            : { action: 'image-preview', workspaceRoot: workspaceRoot!, source: source! },
       )
       .then((response) => {
         if (active) setPreview({ key, url: response.data?.imagePreview })
@@ -41,7 +47,7 @@ export function AgentImage({
     return () => {
       active = false
     }
-  }, [local, workspaceRoot, source, attachmentId, key])
+  }, [local, workspaceRoot, source, attachmentId, key, conversation])
   const url = local
     ? preview?.key === key
       ? preview.url
@@ -52,7 +58,7 @@ export function AgentImage({
   const unavailable =
     (!image && !attachmentId) ||
     failed === key ||
-    (local && (!workspaceRoot || (preview?.key === key && !url)))
+    (local && ((!conversation && !workspaceRoot) || (preview?.key === key && !url)))
   return (
     <span className="agent-image">
       {unavailable ? (

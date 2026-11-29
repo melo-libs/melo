@@ -13,6 +13,7 @@ import { AgentModelMenu } from './AgentModelMenu'
 import { Select } from '../ui/Select'
 import type { AgentModelLoadState } from '../../store/agent'
 import { AgentAttachments } from './AgentAttachments'
+import { AgentBrandIcon, agentHarnessBrand } from './AgentBrandIcon'
 
 function fitInputHeight(element: HTMLTextAreaElement) {
   element.style.height = 'auto'
@@ -180,12 +181,20 @@ export function AgentComposer({
                 contentClassName="agent-picker-menu"
                 side="top"
                 align="start"
-                icon={<Icon name="terminal" size={14} />}
+                icon={<AgentBrandIcon brand={agentHarnessBrand(provider)} size={14} />}
                 label="Harness"
                 value={provider}
                 options={[
-                  { value: 'claude', label: 'Claude Code' },
-                  { value: 'codex', label: 'Codex' },
+                  {
+                    value: 'claude',
+                    label: 'Claude Code',
+                    icon: <AgentBrandIcon brand="claude-code" size={14} />,
+                  },
+                  {
+                    value: 'codex',
+                    label: 'Codex',
+                    icon: <AgentBrandIcon brand="codex" size={14} />,
+                  },
                 ]}
                 disabled={running || busy || loading}
                 onChange={onProvider}

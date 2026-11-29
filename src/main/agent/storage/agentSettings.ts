@@ -21,6 +21,7 @@ const PROFILE = z.object({
   model: z.string(),
   encryptedKey: z.string().optional(),
   apiVerified: z.boolean().optional(),
+  apiKeyHint: z.string().max(64).optional(),
   apiService: z.enum(AGENT_API_SERVICES).optional(),
   native: z
     .object({
@@ -32,6 +33,9 @@ const PROFILE = z.object({
     .optional(),
 })
 const CONFIG = z.object({ provider: z.enum(['claude', 'codex']), claude: PROFILE, codex: PROFILE })
+
+const maskApiKey = (key: string) =>
+  key.length > 12 ? `${key.slice(0, 3)}••••••••${key.slice(-4)}` : '••••••••'
 
 export class AgentSettings {
   private value: z.infer<typeof CONFIG> = {
@@ -68,11 +72,27 @@ export class AgentSettings {
     const profile = this.value[provider]
     if (access === 'api' && !(profile.encryptedKey && profile.baseUrl && profile.model))
       throw new Error('AGENT_API_KEY_REQUIRED')
-    this.persist({ ...this.value, provider, [provider]: { ...profile, access } })
+    this.persist({ ...this.value, [provider]: { ...profile, access } })
   }
   key(provider: AgentProvider): string | undefined {
     const encryptedKey = this.value[provider].encryptedKey
     return encryptedKey ? safeStorage.decryptString(Buffer.from(encryptedKey, 'base64')) : undefined
+  }
+  keyHint(provider: AgentProvider): string | undefined {
+    const saved = this.value[provider]
+    if (!saved.encryptedKey) return undefined
+    if (saved.apiKeyHint) return saved.apiKeyHint
+    // Older profiles gain display metadata only when Settings asks for it.
+    const apiKeyHint = maskApiKey(this.key(provider)!)
+    this.persist({ ...this.value, [provider]: { ...saved, apiKeyHint } })
+    return apiKeyHint
+  }
+  removeApiKey(provider: AgentProvider): void {
+    const profile = { ...this.value[provider], access: 'native' as const }
+    delete profile.encryptedKey
+    delete profile.apiVerified
+    delete profile.apiKeyHint
+    this.persist({ ...this.value, [provider]: profile })
   }
   saveVerifiedApi(value: {
     provider: AgentProvider
@@ -89,7 +109,6 @@ export class AgentSettings {
     const saved = this.value[value.provider]
     this.persist({
       ...this.value,
-      provider: value.provider,
       [value.provider]: {
         native: saved.native,
         access: 'api',
@@ -98,6 +117,7 @@ export class AgentSettings {
         model: value.model,
         encryptedKey: safeStorage.encryptString(value.apiKey).toString('base64'),
         apiVerified: true,
+        apiKeyHint: maskApiKey(value.apiKey),
       },
     })
   }

@@ -19,6 +19,7 @@ import path from 'node:path'
 import { z } from 'zod'
 import type { AgentChange, AgentConversation } from '../../../shared/types/agent'
 import { renameFile, trashFile } from '../../api/fileOperations/fileOperations'
+import { removeUnownedFiles } from '../storage/removeUnownedFiles'
 import { ConversationStore } from '../storage/conversationStore'
 import type { FileIntake } from '../storage/fileIntake'
 import type { WorkspaceDocumentAccess } from './workspaceTypes'
@@ -265,8 +266,8 @@ export class ChangeJournal {
     }
   }
 
-  async clearBackups(): Promise<void> {
-    await rm(this.backups, { recursive: true, force: true })
+  async clearBackups(owners: Set<string>): Promise<void> {
+    await removeUnownedFiles(this.backups, owners)
   }
 
   private async cleanupBackup(change: AgentChange): Promise<void> {

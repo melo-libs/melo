@@ -4,7 +4,7 @@ import type {
   EditorClipboardResult,
 } from '../clipboard'
 import type { SmartHit, SmartRule, SmartSort, SmartViewDef, SmartVocab } from './smart'
-import type { AppSettings } from './settings'
+import type { AppSettings, SettingsTarget } from './settings'
 import type { ResolveDocumentLinkRequest, ResolvedDocumentLink } from '../documentLinks'
 import type {
   AgentComponents,
@@ -14,6 +14,7 @@ import type {
   AgentView,
   AgentDocumentRequest,
   AgentDocumentReply,
+  AgentSettingsChange,
 } from './agent'
 
 export interface UpdateRelease {
@@ -164,6 +165,8 @@ export enum IpcChannels {
   InvokeGetSettings = 'invoke-get-settings',
   InvokeSetSettings = 'invoke-set-settings',
   InvokeOpenSettingsWindow = 'invoke-open-settings-window',
+  OnSettingsNavigate = 'on-settings-navigate',
+  OnAgentSettingsChanged = 'on-agent-settings-changed',
   InvokeGetAppVersion = 'invoke-get-app-version',
   InvokeCheckForUpdates = 'invoke-check-for-updates',
   InvokeDownloadUpdate = 'invoke-download-update',
@@ -228,6 +231,8 @@ export type WorkspaceChangedEvent =
 
 // Channel-specific type definitions
 export interface IpcChannelDefinitions {
+  [IpcChannels.OnSettingsNavigate]: { args: SettingsTarget; response: void }
+  [IpcChannels.OnAgentSettingsChanged]: { args: AgentSettingsChange; response: void }
   [IpcChannels.OnCopyAsMarkdown]: { args: undefined; response: void }
   [IpcChannels.CopyMarkdownAvailable]: { args: { available: boolean }; response: void }
   [IpcChannels.CopyEditorClipboard]: {
@@ -612,14 +617,14 @@ export interface IpcChannelDefinitions {
   }
   [IpcChannels.InvokeGetSettings]: {
     args: undefined
-    response: IpcResponse<{ settings: AppSettings }>
+    response: IpcResponse<{ settings: AppSettings; target?: SettingsTarget }>
   }
   [IpcChannels.InvokeSetSettings]: {
     args: { patch: Partial<AppSettings> }
     response: IpcResponse<{ settings: AppSettings }>
   }
   [IpcChannels.InvokeOpenSettingsWindow]: {
-    args: undefined
+    args: SettingsTarget | undefined
     response: IpcResponse<void>
   }
   [IpcChannels.InvokeGetAppVersion]: {

@@ -33,8 +33,7 @@ it.each([true, false])(
     const { flushSync } = await import('react-dom')
     const root = createRoot(window.document.getElementById('root')!)
     const onProvider = vi.fn().mockResolvedValue(true)
-    const onCheck = vi.fn().mockResolvedValue(undefined)
-    const onLogin = vi.fn().mockResolvedValue(undefined)
+    const onSettings = vi.fn()
     const config = {
       provider: 'codex' as const,
       access: 'api' as const,
@@ -63,9 +62,7 @@ it.each([true, false])(
             },
             busy: false,
             onProvider,
-            onCheck,
-            onLogin,
-            onSettings: vi.fn(),
+            onSettings,
           }),
         ),
       )
@@ -73,94 +70,19 @@ it.each([true, false])(
         '.agent-connect-option button',
       )[1]
       expect(button.textContent).toBe(
-        configured ? 'agent.welcomeUseConnection' : 'agent.welcomeSignIn',
+        configured ? 'agent.welcomeUseConnection' : 'agent.setupConnection',
       )
       button.click()
-      await vi.waitFor(() => expect(onProvider).toHaveBeenCalledWith('codex'))
       if (configured) {
-        expect(onCheck).not.toHaveBeenCalled()
-        expect(agentCommand).not.toHaveBeenCalled()
-        expect(onLogin).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(onProvider).toHaveBeenCalledWith('codex'))
+        expect(onSettings).not.toHaveBeenCalled()
       } else {
-        await vi.waitFor(() => expect(onLogin).toHaveBeenCalledWith('codex'))
-        expect(agentCommand).toHaveBeenCalledWith({
-          action: 'set-access',
-          provider: 'codex',
-          access: 'native',
-        })
+        expect(onSettings).toHaveBeenCalledWith('codex', 'api')
+        expect(onProvider).not.toHaveBeenCalled()
       }
+      expect(agentCommand).not.toHaveBeenCalled()
     } finally {
       flushSync(() => root.unmount())
-    }
-  },
-)
-
-it.each([false, true])(
-  'continues to login only while the welcome panel is visible (closed=%s)',
-  async (closed) => {
-    const { window } = parseHTML('<html><body><div id="root"></div></body></html>')
-    vi.stubGlobal('window', window)
-    vi.stubGlobal('document', window.document)
-    const { createRoot } = await import('react-dom/client')
-    const { flushSync } = await import('react-dom')
-    const root = createRoot(window.document.getElementById('root')!)
-    const missing = {
-      status: 'missing' as const,
-      source: null,
-      transferred: 0,
-      total: 100,
-    }
-    const unconfigured = {
-      ...setup,
-      runtimeAvailable: false,
-      components: { claude: missing, codex: missing },
-    }
-    let complete!: (value: { setup: AgentSetup }) => void
-    const install = new Promise<{ setup: AgentSetup }>((resolve) => {
-      complete = resolve
-    })
-    vi.mocked(agentCommand).mockImplementation(async (command) =>
-      command.action === 'install' ? install : { authentication: { status: 'signed-out' } },
-    )
-    const onLogin = vi.fn().mockResolvedValue(undefined)
-    const onProvider = vi.fn().mockResolvedValue(true)
-    try {
-      flushSync(() =>
-        root.render(
-          createElement(AgentWelcome, {
-            setup: unconfigured,
-            accounts: { claude: { status: 'signed-out' }, codex: { status: 'signed-out' } },
-            busy: false,
-            onProvider,
-            onLogin,
-            onCheck: vi.fn().mockResolvedValue(undefined),
-            onSettings: vi.fn(),
-          }),
-        ),
-      )
-      window.document.querySelector<HTMLButtonElement>('.agent-connect-option button')!.click()
-      await vi.waitFor(() =>
-        expect(agentCommand).toHaveBeenCalledWith({ action: 'install', provider: 'claude' }),
-      )
-      if (closed) flushSync(() => root.unmount())
-      complete({
-        setup: {
-          ...unconfigured,
-          runtimeAvailable: true,
-          components: {
-            ...unconfigured.components,
-            claude: { ...missing, status: 'ready', source: 'managed' },
-          },
-        },
-      })
-      if (closed) {
-        await install
-        await new Promise((resolve) => setTimeout(resolve, 10))
-        expect(onLogin).not.toHaveBeenCalled()
-        expect(onProvider).not.toHaveBeenCalled()
-      } else await vi.waitFor(() => expect(onLogin).toHaveBeenCalledWith('claude'))
-    } finally {
-      if (!closed) flushSync(() => root.unmount())
     }
   },
 )
@@ -178,8 +100,6 @@ it('keeps initial checks neutral and only adds a hint when they take longer', as
     accounts: { claude: { status: 'unknown' as const }, codex: { status: 'unknown' as const } },
     busy: false,
     onProvider: vi.fn(),
-    onLogin: vi.fn(),
-    onCheck: vi.fn(),
     onSettings: vi.fn(),
   }
   vi.useFakeTimers()

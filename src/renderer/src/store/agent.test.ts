@@ -11,6 +11,11 @@ import {
   agentHistoryAtom,
   agentMessagesAtom,
   connectAgent,
+  connectAgentSettings,
+  agentSettingsProviderAtom,
+  agentRunningAtom,
+  agentConfigurationBusyAtom,
+  agentSettingsErrorAtom,
   openAgent,
   agentPresenceAtom,
   agentAccountsAtom,
@@ -23,6 +28,7 @@ import type {
   AgentSetup,
   AgentCommandResult,
   AgentFiling,
+  AgentSettingsChange,
 } from '@shared/types/agent'
 import { IpcChannels } from '@shared/types/ipc'
 
@@ -30,6 +36,10 @@ vi.mock('./documentSession', () => ({ handleAgentDocument: vi.fn() }))
 afterEach(() => {
   vi.unstubAllGlobals()
   appStore.set(agentSetupAtom, null)
+  appStore.set(agentSettingsProviderAtom, null)
+  appStore.set(agentRunningAtom, false)
+  appStore.set(agentConfigurationBusyAtom, false)
+  appStore.set(agentSettingsErrorAtom, '')
   appStore.set(agentNativeCatalogsAtom, {})
   appStore.set(workspacePathAtom, null)
   appStore.set(activeTabIdAtom, null)
@@ -62,6 +72,106 @@ it('keeps an unsent draft across contextual invocations unless explicitly replac
   })
   openAgent({ draft: 'Explicit search question' })
   expect(appStore.get(agentWindowAtom).draft).toBe('Explicit search question')
+})
+
+it('refreshes the profile being configured, syncs authentication, and ignores stale busy snapshots', async () => {
+  let publish!: (change: AgentSettingsChange) => void
+  let finish!: (response: { success: true; data: AgentCommandResult }) => void
+  const invoke = vi.fn(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  vi.stubGlobal('window', {
+    api: {
+      invoke,
+      on: vi.fn((channel: IpcChannels, listener: (change: AgentSettingsChange) => void) => {
+        if (channel === IpcChannels.OnAgentSettingsChanged) publish = listener
+        return vi.fn()
+      }),
+    },
+  })
+  appStore.set(agentSetupAtom, {
+    runtimeAvailable: true,
+    installing: false,
+    configuration: {
+      provider: 'claude',
+      access: 'native',
+      baseUrl: '',
+      model: '',
+      hasApiKey: false,
+    },
+  })
+  appStore.set(agentSettingsProviderAtom, 'codex')
+  const disconnect = connectAgentSettings()
+  try {
+    publish({ kind: 'configuration', provider: 'claude' })
+    expect(invoke).toHaveBeenLastCalledWith(IpcChannels.AgentCommand, {
+      action: 'setup',
+      provider: 'codex',
+    })
+    publish({ kind: 'authentication', provider: 'claude', authentication: { status: 'signed-in' } })
+    expect(appStore.get(agentAccountsAtom).claude.status).toBe('signed-in')
+    publish({ kind: 'running', value: false })
+    publish({ kind: 'configuration-busy', value: false })
+    finish({
+      success: true,
+      data: {
+        setup: {
+          ...appStore.get(agentSetupAtom)!,
+          configuration: { ...appStore.get(agentSetupAtom)!.configuration, provider: 'codex' },
+          running: true,
+          configurationBusy: true,
+        },
+      },
+    })
+    await vi.waitFor(() =>
+      expect(appStore.get(agentSetupAtom)?.configuration.provider).toBe('codex'),
+    )
+    expect(appStore.get(agentRunningAtom)).toBe(false)
+    expect(appStore.get(agentConfigurationBusyAtom)).toBe(false)
+  } finally {
+    disconnect()
+  }
+})
+
+it('invalidates cached history and pending pages when history is cleared in settings', async () => {
+  let publish!: (change: AgentSettingsChange) => void
+  let finish!: (response: { success: true; data: AgentCommandResult }) => void
+  vi.stubGlobal('window', {
+    api: {
+      invoke: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          }),
+      ),
+      on: vi.fn((channel: IpcChannels, listener: (change: AgentSettingsChange) => void) => {
+        if (channel === IpcChannels.OnAgentSettingsChanged) publish = listener
+        return vi.fn()
+      }),
+    },
+  })
+  appStore.set(agentHistoryAtom, {
+    messages: [savedMessage('old', 10)],
+    hasOlder: false,
+    hasNewer: false,
+  })
+  const pending = agentCommand({ action: 'history' })
+  const disconnect = connectAgentSettings()
+  try {
+    publish({ kind: 'history' })
+    expect(appStore.get(agentHistoryAtom)).toBeNull()
+    finish({
+      success: true,
+      data: { history: { messages: [savedMessage('old', 10)], hasOlder: false, hasNewer: false } },
+    })
+    await pending
+    expect(appStore.get(agentMessagesAtom)).toEqual([])
+  } finally {
+    disconnect()
+  }
 })
 
 it('updates quotes without repositioning an expanded window, but anchors a collapsed one', () => {
@@ -751,3 +861,49 @@ it.each([true, false])(
     }
   },
 )
+
+it('ignores a failed background refresh after a newer harness has loaded', async () => {
+  let publish!: (change: AgentSettingsChange) => void
+  let fail!: () => void
+  const setup: AgentSetup = {
+    configuration: {
+      provider: 'codex',
+      access: 'native',
+      baseUrl: '',
+      model: '',
+      hasApiKey: false,
+    },
+    installing: false,
+    runtimeAvailable: true,
+  }
+  const invoke = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ success: false, error: 'old refresh failed' })
+        }),
+    )
+    .mockResolvedValue({ success: true, data: { setup } })
+  vi.stubGlobal('window', {
+    api: {
+      invoke,
+      on(channel: IpcChannels, listener: typeof publish) {
+        if (channel === IpcChannels.OnAgentSettingsChanged) publish = listener
+        return vi.fn()
+      },
+    },
+  })
+  const disconnect = connectAgentSettings()
+  try {
+    publish({ kind: 'configuration', provider: 'claude' })
+    appStore.set(agentSettingsErrorAtom, 'previous error')
+    await agentCommand({ action: 'setup', provider: 'codex' })
+    fail()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(appStore.get(agentSettingsErrorAtom)).toBe('')
+    expect(appStore.get(agentSetupAtom)).toEqual(setup)
+  } finally {
+    disconnect()
+  }
+})

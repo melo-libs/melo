@@ -194,6 +194,30 @@ async function respondToFixture(request, response) {
       )
       .findLast((text) => text.includes('User request:')) ?? ''
   const currentRequest = promptText.split('User request:\n').at(-1) ?? ''
+  let imageReply = ''
+  if (currentRequest === 'conversation_image_fixture') {
+    const directory = JSON.parse(/^Conversation image storage: (".*?")\./.exec(promptText)[1])
+    assert(fs.realpathSync(directory).startsWith(fs.realpathSync(profile) + path.sep))
+    const reference = /melo-image:([a-f\d-]+)\/URL_ENCODED_FILENAME/i.exec(promptText)[1]
+    const completed = body.messages
+      .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+      .find((block) => block.type === 'tool_result' && block.tool_use_id === 'chat_image_generate')
+    if (!completed) {
+      const image =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160"><rect width="480" height="160" fill="#edf6ef"/><circle cx="80" cy="80" r="42" fill="#42a56a"/></svg>'
+      sendTool(
+        'Bash',
+        {
+          command: `python3 -c ${shellQuote(`from pathlib import Path; Path(${JSON.stringify(path.join(directory, 'generated.svg'))}).write_text(${JSON.stringify(image)})`)}`,
+          description: 'Generate an image for this conversation',
+        },
+        'chat_image_generate',
+      )
+      return
+    }
+    assert(!completed.is_error, JSON.stringify(completed.content))
+    imageReply = `Here is the generated image.\n\n![Generated](melo-image:${reference}/generated.svg)`
+  }
   if (currentRequest.startsWith('active_file_fixture') || currentRequest === 'file_intake_fixture')
     contextPrompts.set(currentRequest, promptText)
   let metadataReply = ''
@@ -515,6 +539,7 @@ async function respondToFixture(request, response) {
     delta: {
       type: 'text_delta',
       text:
+        imageReply ||
         (currentRequest.startsWith('message_rendering_fixture')
           ? `**太阳纹。 **在阳光下可见。**带“引号”**的文字。\n\n![Reference](http://127.0.0.1:${fixture.address().port}/chat-reference.svg?turn=${encodeURIComponent(currentRequest.slice(0, 50))})\n\n![Local](.assets/chat-reference.svg)\n\n![Unavailable](http://127.0.0.1:${fixture.address().port}/missing-chat-image.png)\n\nEnd of image reply.${currentRequest.includes('reading older') ? '\n\nMore context below the reading position.'.repeat(24) : ''}`
           : '') ||
@@ -558,6 +583,16 @@ function claudeAdapterPid() {
     )
   assert.equal(processes.length, 1, 'the app must own exactly one warm Claude adapter')
   return Number(processes[0][1])
+}
+
+async function settingsPage() {
+  let settings
+  await waitUntil('global AI settings window', () => {
+    settings = app.windows().find((page) => page.url().endsWith('#settings'))
+    return !!settings
+  })
+  await settings.locator('.prefs-ai .agent-settings').waitFor()
+  return settings
 }
 
 try {
@@ -920,7 +955,7 @@ try {
   await page
     .locator('.agent-connect-option')
     .filter({ hasText: 'Claude Code' })
-    .getByRole('button', { name: 'Sign in', exact: true })
+    .getByRole('button', { name: 'Set up', exact: true })
     .waitFor()
   assert(
     await page.locator('.agent-compose textarea').isDisabled(),
@@ -940,63 +975,113 @@ try {
       .locator('.agent-window')
       .screenshot({ path: process.env.MELO_E2E_WELCOME_SCREENSHOT })
   await page.getByRole('button', { name: 'Connect with an API Key instead', exact: true }).click()
-  await page.getByLabel('API base URL', { exact: true }).waitFor()
-  await page
+  const prefs = await settingsPage()
+  await prefs.getByLabel('API base URL', { exact: true }).waitFor()
+  await prefs
     .locator('.agent-settings label')
     .filter({ hasText: 'API service' })
     .locator('.sel-btn')
     .click()
-  await page.getByRole('menuitem', { name: 'Custom', exact: true }).click()
-  await page.getByLabel('API base URL', { exact: true }).fill(fixtureUrl)
-  await page.getByLabel('Model', { exact: true }).fill('invalid-model')
-  await page.getByLabel('API key', { exact: true }).fill('fixture-key')
-  await page.getByRole('button', { name: 'Verify and save', exact: true }).click()
-  await page.locator('.agent-settings .agent-error').waitFor()
-  assert((await page.locator('.agent-settings .agent-error').innerText()).includes('model ID'))
+  await prefs.getByRole('menuitem', { name: 'Custom', exact: true }).click()
+  await prefs.getByLabel('API base URL', { exact: true }).fill(fixtureUrl)
+  await prefs.getByLabel('Model', { exact: true }).fill('invalid-model')
+  await prefs.getByLabel('API key', { exact: true }).fill('fixture-key')
+  await prefs.getByRole('button', { name: 'Verify and save', exact: true }).click()
+  await prefs.locator('.agent-settings .agent-error').waitFor()
+  assert((await prefs.locator('.agent-settings .agent-error').innerText()).includes('model ID'))
   assert(
-    !(await page.locator('.agent-compose').isVisible()),
+    !(await prefs.locator('.agent-compose').isVisible()),
     'settings must not share the conversation composer',
   )
   assert.equal(catalogRequests.length, 0, 'opening settings must not fetch models')
-  await page.getByRole('button', { name: 'Choose from list', exact: true }).click()
-  const apiModel = page.locator('.agent-api-model .sel-btn')
+  await prefs.getByRole('button', { name: 'Choose from list', exact: true }).click()
+  const apiModel = prefs.locator('.agent-api-model .sel-btn')
   await apiModel.click()
-  await page.locator('.sel-pop .sel-loading').waitFor()
+  await prefs.locator('.sel-pop .sel-loading').waitFor()
   assert.equal(await apiModel.getAttribute('aria-busy'), null, 'loading belongs inside the menu')
   assert(
     (await apiModel.innerText()).includes('invalid-model'),
     'loading must preserve the draft selection',
   )
-  await page.getByRole('menuitem', { name: 'Melo fixture', exact: true }).click()
+  await prefs.getByRole('menuitem', { name: 'melo-fixture', exact: true }).click()
   assert.equal(catalogRequests.length, 1)
   await apiModel.click()
-  await page.getByRole('menuitem', { name: 'Melo fixture', exact: true }).waitFor()
+  await prefs.getByRole('menuitem', { name: 'melo-fixture', exact: true }).waitFor()
   assert.equal(catalogRequests.length, 1, 'reopening a successful catalog uses the cache')
-  await page.getByRole('menuitem', { name: 'Refresh models', exact: true }).click()
-  await page
+  await prefs.getByRole('menuitem', { name: 'Refresh models', exact: true }).click()
+  await prefs
     .locator('.sel-pop [role="status"]')
     .filter({ hasText: 'temporarily unavailable' })
     .waitFor()
   assert.equal(catalogRequests.length, 2)
-  await page.getByRole('menuitem', { name: 'Melo fixture', exact: true }).waitFor()
-  assert(!(await page.locator('.sel-pop').innerText()).includes('fixture-key'))
-  await page.keyboard.press('Escape')
+  await prefs.getByRole('menuitem', { name: 'melo-fixture', exact: true }).waitFor()
+  assert(!(await prefs.locator('.sel-pop').innerText()).includes('fixture-key'))
+  await prefs.keyboard.press('Escape')
   assert(
-    (await page.locator('.agent-api-model [role="status"]').innerText()).includes(
+    (await prefs.locator('.agent-api-model [role="status"]').innerText()).includes(
       'temporarily unavailable',
     ),
   )
-  await page.getByRole('button', { name: 'Enter model ID', exact: true }).click()
-  assert.equal(await page.getByLabel('Model', { exact: true }).inputValue(), 'melo-fixture')
+  await prefs.getByRole('button', { name: 'Custom model ID…', exact: true }).click()
+  assert.equal(await prefs.getByLabel('Model', { exact: true }).inputValue(), 'melo-fixture')
   if (packagedApp) console.log('Packaged Agent: saving the isolated API connection')
-  await page.getByRole('button', { name: 'Verify and save', exact: true }).click()
-  await page.locator('.agent-test-success').waitFor()
-  await page.getByRole('button', { name: 'Back', exact: true }).click()
-  await page.locator('.agent-settings').waitFor({ state: 'hidden' })
-  assert(
-    await page.locator('.agent-compose textarea').evaluate((el) => document.activeElement === el),
-    'returning from settings must restore composer focus',
+  await prefs.getByRole('button', { name: 'Verify and save', exact: true }).click()
+  await prefs.locator('.agent-test-success').waitFor()
+  assert.equal(await prefs.locator('.rail-item.active').innerText(), 'AI')
+  assert.equal(await prefs.getByLabel('API key', { exact: true }).count(), 0)
+  const savedProfile = () =>
+    JSON.parse(fs.readFileSync(path.join(profile, 'agent', 'settings.json'), 'utf8'))
+  const originalConnection = savedProfile().claude
+  await prefs.getByRole('button', { name: 'Change API key…', exact: true }).click()
+  await prefs.getByLabel('New API key', { exact: true }).fill('invalid-replacement')
+  await prefs.getByRole('button', { name: 'Verify and save', exact: true }).click()
+  await prefs.locator('.agent-key-error').waitFor()
+  assert.deepEqual(savedProfile().claude, originalConnection)
+  await prefs.locator('.agent-cancel-key').click()
+  await prefs.locator('.agent-saved-key').waitFor()
+  assert.equal(await prefs.locator('.agent-key-error').count(), 0)
+  await prefs.locator('.agent-remove-key').click()
+  await prefs.getByText('Remove the saved API key?', { exact: true }).waitFor()
+  assert.deepEqual(savedProfile().claude, originalConnection)
+  await prefs
+    .locator('.agent-history-confirm')
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click()
+  await prefs.locator('.agent-remove-key').click()
+  await prefs.locator('.agent-confirm-remove-key').click()
+  await prefs.getByLabel('API key', { exact: true }).waitFor()
+  assert.equal(savedProfile().claude.encryptedKey, undefined)
+  assert.equal(savedProfile().claude.apiVerified, undefined)
+  assert.equal(savedProfile().claude.access, 'native')
+  await prefs.getByLabel('API key', { exact: true }).fill('fixture-key')
+  await prefs.getByRole('button', { name: 'Verify and save', exact: true }).click()
+  await prefs.locator('.agent-saved-key').waitFor()
+  await prefs.locator('.agent-tool-card').filter({ hasText: 'Codex' }).click()
+  await prefs
+    .locator('.agent-tool-card[aria-pressed="true"]')
+    .filter({ hasText: 'Codex' })
+    .waitFor()
+  await prefs
+    .locator('.rail-item')
+    .filter({ hasText: /^General$/ })
+    .click()
+  await prefs.locator('.rail-item').filter({ hasText: /^AI$/ }).click()
+  await prefs
+    .locator('.agent-tool-card[aria-pressed="true"]')
+    .filter({ hasText: 'Codex' })
+    .waitFor()
+  assert.equal(
+    JSON.parse(fs.readFileSync(path.join(profile, 'agent', 'settings.json'), 'utf8')).provider,
+    'claude',
   )
+  await waitUntil(
+    'editing another profile keeps the conversation provider',
+    async () => (await page.locator('.agent-model .sel-value').textContent()) === 'melo-fixture',
+  )
+  await prefs.locator('.agent-tool-card').filter({ hasText: 'Claude Code' }).click()
+  await prefs.getByLabel('API base URL', { exact: true }).waitFor()
+  await prefs.close()
+  assert.equal(await page.locator('.agent-settings').count(), 0)
   await page.locator('.agent-transcript-empty .agent-suggestions').waitFor()
   assert(await page.locator('.agent-compose textarea').isEnabled())
   assert.equal(await page.locator('.agent-compose .agent-runtime-select .sel-btn').count(), 1)
@@ -1505,10 +1590,10 @@ try {
     await settingsVisits.dispose()
     await page.locator('.agent-runtime-select .sel-btn').click()
     await page.getByRole('menuitem', { name: 'Connection settings', exact: true }).click()
-    await page.getByLabel('API base URL', { exact: true }).waitFor()
-    assert.equal(await page.getByLabel('Model', { exact: true }).inputValue(), 'melo-fixture')
-    await page.getByRole('button', { name: 'Back', exact: true }).click()
-    await page.locator('.agent-settings').waitFor({ state: 'hidden' })
+    const prefs = await settingsPage()
+    await prefs.getByLabel('API base URL', { exact: true }).waitFor()
+    assert.equal(await prefs.getByLabel('Model', { exact: true }).inputValue(), 'melo-fixture')
+    await prefs.close()
   }
 
   assert.equal(
@@ -2740,6 +2825,66 @@ try {
       Math.abs(currentY - readingY) < 3,
       JSON.stringify({ readingY, currentY, readingBefore, readingAfter }),
     )
+    await input.fill('conversation_image_fixture')
+    await page.getByRole('button', { name: 'Send', exact: true }).click()
+    const generated = page.locator('.agent-assistant img[alt="Generated"]')
+    await generated.waitFor()
+    await waitUntil('generated image loads from conversation storage', () =>
+      generated.evaluate((el) => el.naturalWidth > 0),
+    )
+    await page.locator('.agent-status').waitFor({ state: 'hidden' })
+    assert(!fs.existsSync(path.join(workspace, 'generated.svg')))
+    await page.locator('.agent-runtime-select .sel-btn').click()
+    await page.getByRole('menuitem', { name: 'Connection settings', exact: true }).click()
+    const prefs = await settingsPage()
+    const clearImages = prefs.getByRole('button', { name: 'Clear images…', exact: true })
+    await clearImages.waitFor()
+    await waitUntil('image storage has content', () => clearImages.isEnabled())
+    await clearImages.scrollIntoViewIfNeeded()
+    await clearImages.click()
+    await prefs.getByText('Clear conversation images?', { exact: true }).waitFor()
+    if (process.env.MELO_E2E_MESSAGE_SCREENSHOT)
+      await prefs.screenshot({
+        path: process.env.MELO_E2E_MESSAGE_SCREENSHOT.replace('.png', '-storage.png'),
+      })
+    if (process.env.MELO_E2E_MESSAGE_SCREENSHOT) {
+      const theme = await prefs.evaluate(() => document.documentElement.dataset.theme)
+      await prefs.evaluate(() => {
+        document.documentElement.dataset.theme = 'dark'
+      })
+      await prefs.screenshot({
+        path: process.env.MELO_E2E_MESSAGE_SCREENSHOT.replace('.png', '-storage-dark.png'),
+        animations: 'disabled',
+      })
+      await prefs.evaluate((value) => {
+        document.documentElement.dataset.theme = value
+      }, theme)
+    }
+    await prefs.getByRole('button', { name: 'Clear images', exact: true }).click()
+    await waitUntil(
+      'conversation image storage is cleared',
+      () => !fs.existsSync(path.join(profile, 'agent', 'artifacts')),
+    )
+    await prefs.close()
+    await page
+      .locator('.agent-assistant .agent-image-fallback')
+      .filter({ hasText: 'Generated' })
+      .waitFor()
+    assert(fs.existsSync(path.join(workspace, '.assets', 'chat-reference.svg')))
+    assert(await page.getByText('Here is the generated image.', { exact: true }).isVisible())
+    await page.locator('.agent-runtime-select .sel-btn').click()
+    await page.getByRole('menuitem', { name: 'Connection settings', exact: true }).click()
+    const historySettings = await settingsPage()
+    await historySettings.getByRole('button', { name: 'Clear history…', exact: true }).click()
+    await historySettings
+      .getByRole('button', { name: 'Clear conversation history', exact: true })
+      .click()
+    await waitUntil(
+      'global history cleanup removes cached messages from chat',
+      async () => (await page.locator('.agent-message').count()) === 0,
+    )
+    assert(fs.existsSync(path.join(workspace, '.assets', 'chat-reference.svg')))
+    await historySettings.close()
   }
   const errors = logs.filter((log) => log.includes('TypeError') || log.includes('ReferenceError'))
   assert.deepEqual(errors, [])

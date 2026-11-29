@@ -36,6 +36,42 @@ afterEach(async () => {
 })
 
 describe('AgentService lifecycle', () => {
+  it('refuses image/history cleanup during a task and holds off new turns until cleanup completes', async () => {
+    let finish!: () => void
+    prompt.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Generate an image', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledOnce())
+    const clear = vi.fn(async () => {})
+    await expect(service.maintainHistory(clear)).rejects.toThrow('AGENT_HISTORY_BUSY')
+    expect(clear).not.toHaveBeenCalled()
+    finish()
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    let release!: () => void
+    const cleaning = service.maintainHistory(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'))
+    expect(() => service.send(view.conversation.id, 'Another image', {})).toThrow('closing')
+    await expect(service.maintainHistory(clear)).rejects.toThrow('AGENT_HISTORY_BUSY')
+    release()
+    await cleaning
+    service.send(view.conversation.id, 'Continue', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
+    expect(
+      store
+        .messages(view.conversation.id)
+        .some((message) => message.content === 'Generate an image'),
+    ).toBe(true)
+  })
   it('publishes a fresh completion identity only for successful turns', async () => {
     const view = service.create(root, 'claude')
     service.send(view.conversation.id, 'Hello', {})

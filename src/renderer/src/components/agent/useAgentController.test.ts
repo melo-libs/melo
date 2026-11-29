@@ -19,6 +19,8 @@ import { useAgentController } from './useAgentController'
 vi.mock('../../store/workspace', () => ({ workspacePathAtom: atom('/notes') }))
 vi.mock('../../store/agent', () => ({
   agentCommand: vi.fn(),
+  agentConfigurationBusyAtom: atom(false),
+  agentSettingsErrorAtom: atom(''),
   agentViewAtom: atom<AgentView | null>(null),
   agentWindowAtom: atom({ open: false, collapsed: false, context: {}, anchor: null, draft: '' }),
   agentHistoryAtom: atom(null),
@@ -137,10 +139,9 @@ it.each(
         })
       return {}
     })
-    const navigate = vi.fn()
     let controller!: ReturnType<typeof useAgentController>
     function Panel() {
-      controller = useAgentController(navigate)
+      controller = useAgentController()
       return null
     }
     try {
@@ -148,7 +149,6 @@ it.each(
         root.render(createElement(Provider, { store: appStore }, createElement(Panel))),
       )
       await vi.waitFor(() => expect(controller.loading).toBe(false))
-      navigate.mockClear()
       flushSync(() => controller.changeProvider('claude'))
       await vi.waitFor(() =>
         expect(agentCommand).toHaveBeenCalledWith({
@@ -165,7 +165,6 @@ it.each(
       expect(controller.canSend).toBe(false)
       expect(controller.send('Cannot send while switching', {})).toBe(false)
       expect(controller.state.draft).toBe('Hello')
-      expect(navigate).not.toHaveBeenCalledWith(true)
       if (fails) {
         fail(new Error('Connection switch failed'))
         await vi.waitFor(() => expect(controller.busy).toBe(false))
@@ -175,8 +174,8 @@ it.each(
       } else {
         appStore.set(agentSetupAtom, target)
         finish({ setup: target })
-        await vi.waitFor(() => expect(navigate).toHaveBeenLastCalledWith(false))
         if (access === 'native' && status === 'checking') {
+          await vi.waitFor(() => expect(controller.runtimeAvailable).toBe(true))
           expect(controller.connected).toBe(hadRuntime)
           expect(controller.runtimeAvailable).toBe(true)
           expect(controller.selectedProvider).toBe('codex')
@@ -190,7 +189,6 @@ it.each(
         await vi.waitFor(() => expect(controller.busy).toBe(false))
         expect(controller.selectedProvider).toBe('claude')
         expect(controller.connected).toBe(access === 'api' || status === 'signed-in')
-        expect(navigate).not.toHaveBeenCalledWith(true)
       }
       expect(controller.state.draft).toBe('Hello')
     } finally {
@@ -256,9 +254,8 @@ it.each([false, true])(
       return {}
     })
     let controller!: ReturnType<typeof useAgentController>
-    const onConnectionRequired = vi.fn()
     function Panel() {
-      controller = useAgentController(onConnectionRequired)
+      controller = useAgentController()
       return null
     }
     try {
@@ -299,9 +296,8 @@ it('tracks model discovery explicitly, deduplicates slow requests, and offers a 
   const { flushSync } = await import('react-dom')
   const root = createRoot(window.document.getElementById('root')!)
   let controller!: ReturnType<typeof useAgentController>
-  const connectionRequired = vi.fn()
   function Panel() {
-    controller = useAgentController(connectionRequired)
+    controller = useAgentController()
     return null
   }
   const setup: AgentSetup = {
@@ -389,9 +385,8 @@ it('loads catalogs independently when switching Harnesses before the previous re
       }),
   )
   let controller!: ReturnType<typeof useAgentController>
-  const navigate = vi.fn()
   function Panel() {
-    controller = useAgentController(navigate)
+    controller = useAgentController()
     return null
   }
   try {
@@ -423,9 +418,8 @@ it('keeps commands busy until overlapping requests settle and exposes a recovera
   const { flushSync } = await import('react-dom')
   const root = createRoot(window.document.getElementById('root')!)
   let controller!: ReturnType<typeof useAgentController>
-  const connectionRequired = vi.fn()
   function Panel() {
-    controller = useAgentController(connectionRequired)
+    controller = useAgentController()
     return null
   }
   appStore.set(agentViewAtom, {
@@ -495,19 +489,15 @@ it('keeps commands busy until overlapping requests settle and exposes a recovera
         installing: false,
       },
     })
-    controller.changeProvider('codex', true)
-    await vi.waitFor(() => expect(connectionRequired).toHaveBeenLastCalledWith(true))
+    controller.changeProvider('codex')
     await vi.waitFor(() => expect(controller.busy).toBe(false))
     controller.changeProvider('codex')
-    await vi.waitFor(() => expect(connectionRequired).toHaveBeenLastCalledWith(false))
     await vi.waitFor(() => expect(controller.busy).toBe(false))
     appStore.set(agentAccountsAtom, {
       claude: { status: 'signed-out' },
       codex: { status: 'signed-out' },
     })
-    connectionRequired.mockClear()
     controller.changeProvider('codex')
-    await vi.waitFor(() => expect(connectionRequired).toHaveBeenLastCalledWith(false))
   } finally {
     flushSync(() => root.unmount())
     appStore.set(agentViewAtom, null)
@@ -561,9 +551,8 @@ it('snapshots the active tab on every send while chat stays open, independently 
     return {}
   })
   let controller!: ReturnType<typeof useAgentController>
-  const navigate = vi.fn()
   function Panel() {
-    controller = useAgentController(navigate)
+    controller = useAgentController()
     return null
   }
   try {
@@ -690,9 +679,8 @@ it.each([
     })
     let controller!: ReturnType<typeof useAgentController>
     const snapshots: Array<{ checking: boolean; connected: boolean }> = []
-    const navigate = vi.fn()
     function Panel() {
-      controller = useAgentController(navigate)
+      controller = useAgentController()
       snapshots.push({ checking: controller.connectionChecking, connected: controller.connected })
       return null
     }

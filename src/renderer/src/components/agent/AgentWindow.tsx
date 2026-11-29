@@ -20,7 +20,6 @@ import { Icon } from '../Icon'
 import { MeloLogo } from '../MeloLogo'
 import { useAgentAccounts } from './useAgentAccounts'
 import { AgentWelcome } from './AgentWelcome'
-import { AgentSettings } from './AgentSettings'
 import { AgentEntry } from './AgentEntry'
 import { AgentTranscript } from './AgentTranscript'
 import { AgentSearch } from './AgentSearch'
@@ -40,14 +39,16 @@ export const AgentWindow = ({
   maxDockWidth: number
 }) => {
   const { t } = useTranslation()
-  const [settingsAccess, setSettingsAccess] = useState<'api'>()
-  const openSettings = (access?: 'api') => {
-    setSettingsAccess(access)
-    setSettingsOpen(true)
+  const openSettings = (access?: 'api', provider = selectedProvider) => {
+    void window.api
+      .invoke(IpcChannels.InvokeOpenSettingsWindow, {
+        section: 'ai',
+        provider,
+        access,
+      })
+      .catch((error) => toast(agentErrorText(error.message)))
   }
-  const [settingsOpen, setSettingsOpen] = useState(false),
-    [connectionBusy, setConnectionBusy] = useState(false),
-    [searching, setSearching] = useState(false),
+  const [searching, setSearching] = useState(false),
     [showLatest, setShowLatest] = useState(false),
     [headerScrolling, setHeaderScrolling] = useState(false),
     [highlight, setHighlight] = useState<string | null>(null)
@@ -83,8 +84,8 @@ export const AgentWindow = ({
     undoFiling,
     deleteMessage,
     cancel,
-  } = useAgentController(setSettingsOpen, connectionBusy)
-  const { accounts, check: checkAccount, login } = useAgentAccounts(state.open)
+  } = useAgentController()
+  const { accounts } = useAgentAccounts(state.open)
   const collapsed = !state.open || state.collapsed
   const setEntrySeen = useSetAtom(agentEntrySeenAtom)
   useEffect(() => {
@@ -148,7 +149,7 @@ export const AgentWindow = ({
   }, [state.context])
   useLayoutEffect(() => {
     const element = scroll.current
-    if (!element || collapsed || searching || settingsOpen) return
+    if (!element || collapsed || searching) return
     // Dragging out of the sidebar and reflowing a draft can resize the body
     // without a React layout change. Preserve the same reading position then too.
     const observer = new ResizeObserver((entries) => {
@@ -161,11 +162,10 @@ export const AgentWindow = ({
     const transcript = element.querySelector('.agent-transcript')
     if (transcript) observer.observe(transcript)
     return () => observer.disconnect()
-  }, [collapsed, searching, settingsOpen])
+  }, [collapsed, searching])
   useLayoutEffect(() => {
     const el = scroll.current
     if (!el || searching || collapsed) return
-    if (settingsOpen) return
     if (jump.current) {
       const target = [
         ...el.querySelectorAll<HTMLElement>('[data-message-id], [data-permission-id]'),
@@ -185,23 +185,13 @@ export const AgentWindow = ({
       el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height
       prepend.current = null
     } else el.scrollTop = nearBottom.current ? el.scrollHeight : scrollTop.current
-  }, [
-    messages,
-    view?.status,
-    searching,
-    settingsOpen,
-    state.open,
-    collapsed,
-    state.context,
-    docked,
-    dockWidth,
-  ])
+  }, [messages, view?.status, searching, state.open, collapsed, state.context, docked, dockWidth])
   useEffect(() => {
     setHeaderScrolling(false)
     return () => {
       if (headerIdle.current) clearTimeout(headerIdle.current)
     }
-  }, [state.open, collapsed, searching, settingsOpen, root])
+  }, [state.open, collapsed, searching, root])
   useEffect(() => {
     if (!highlight) return
     const timer = setTimeout(() => setHighlight(null), 1800)
@@ -286,7 +276,6 @@ export const AgentWindow = ({
       className="agent-window"
       onDragOver={(event) => {
         if (
-          settingsOpen ||
           collapsed ||
           !connected ||
           !event.dataTransfer.types.some(
@@ -305,7 +294,7 @@ export const AgentWindow = ({
       }}
       onDrop={(event) => {
         setDraggingFiles(false)
-        if (settingsOpen || collapsed || !connected) return
+        if (collapsed || !connected) return
         const files = Array.from(event.dataTransfer.files)
         const workspaceFile = event.dataTransfer.getData('application/x-melo-node')
         if (!files.length && !workspaceFile) return
@@ -359,23 +348,11 @@ export const AgentWindow = ({
       ) : (
         <>
           <div className="agent-head" onPointerDown={drag}>
-            {settingsOpen ? (
-              <button
-                className="agent-quiet agent-settings-back"
-                aria-label={t('agent.back')}
-                onClick={() => setSettingsOpen(false)}
-              >
-                <Icon name="chev" size={18} />
-              </button>
-            ) : (
-              <span className="agent-brand" title={t('agent.drag')}>
-                <MeloLogo size={26} />
-                <Icon name="grip" size={18} />
-              </span>
-            )}
-            <strong className="agent-conversation-title">
-              {settingsOpen ? t('agent.connectionSettings') : 'Melo'}
-            </strong>
+            <span className="agent-brand" title={t('agent.drag')}>
+              <MeloLogo size={26} />
+              <Icon name="grip" size={18} />
+            </span>
+            <strong className="agent-conversation-title">Melo</strong>
             <div className="agent-head-actions">
               <button
                 className="agent-quiet"
@@ -392,7 +369,7 @@ export const AgentWindow = ({
               >
                 <Icon name={docked ? 'externalLink' : 'panelR'} size={16} />
               </button>
-              {!settingsOpen && (
+              {
                 <button
                   className="agent-quiet"
                   aria-label={t('agent.searchHistory')}
@@ -404,7 +381,7 @@ export const AgentWindow = ({
                 >
                   <Icon name="search" size={16} />
                 </button>
-              )}
+              }
               <button
                 className="agent-quiet"
                 aria-label={t('agent.close')}
@@ -416,7 +393,7 @@ export const AgentWindow = ({
             </div>
           </div>
           <div
-            className={`agent-body${settingsOpen ? ' agent-body-settings' : ''}`}
+            className="agent-body"
             ref={scroll}
             onScroll={() => {
               const el = scroll.current!
@@ -424,7 +401,7 @@ export const AgentWindow = ({
               setHeaderScrolling(el.scrollTop > 1)
               headerIdle.current =
                 el.scrollTop > 1 ? setTimeout(() => setHeaderScrolling(false), 180) : null
-              if (settingsOpen || collapsed) return
+              if (collapsed) return
               scrollTop.current = el.scrollTop
               nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
               setShowLatest(!nearBottom.current || !!history?.hasNewer)
@@ -432,18 +409,7 @@ export const AgentWindow = ({
               else if (nearBottom.current && history?.hasNewer) void loadPage('after')
             }}
           >
-            {settingsOpen && setup ? (
-              <AgentSettings
-                key={setup.configuration.provider}
-                initialAccess={settingsAccess}
-                accounts={accounts}
-                onCheckAccount={(provider) => void checkAccount(provider)}
-                onLogin={login}
-                disabled={busy}
-                onProviderChange={(provider) => changeProvider(provider, true)}
-                onBusyChange={setConnectionBusy}
-              />
-            ) : (
+            {
               <div
                 className={`agent-transcript${!messages.length ? ' agent-transcript-empty' : ''}`}
               >
@@ -473,9 +439,7 @@ export const AgentWindow = ({
                       accounts={accounts}
                       busy={busy || loading}
                       onProvider={changeProvider}
-                      onLogin={login}
-                      onCheck={checkAccount}
-                      onSettings={() => openSettings('api')}
+                      onSettings={(provider, access) => openSettings(access, provider)}
                     />
                   )}
                 {connected && (!messages.length || !!state.context.selection) && (
@@ -532,15 +496,15 @@ export const AgentWindow = ({
                   </div>
                 )}
               </div>
-            )}
+            }
           </div>
-          {!settingsOpen && (showLatest || history?.hasNewer) && (
+          {(showLatest || history?.hasNewer) && (
             <button className="agent-latest agent-quiet" onClick={returnLatest}>
               <Icon name="arrowDown" size={14} />
               {t('agent.latest')}
             </button>
           )}
-          {!settingsOpen && running && (
+          {running && (
             <div className="agent-status" role="status">
               <span className="agent-status-dot" />
               {view?.permission ? (
@@ -565,7 +529,7 @@ export const AgentWindow = ({
               )}
             </div>
           )}
-          {!settingsOpen && (
+          {
             <AgentComposer
               draggingFiles={draggingFiles}
               attachments={attachments}
@@ -595,7 +559,7 @@ export const AgentWindow = ({
               onRemoveContext={() => setWindow((state) => ({ ...state, context: {} }))}
               onOpenFile={openFile}
             />
-          )}
+          }
         </>
       )}
       {!collapsed &&

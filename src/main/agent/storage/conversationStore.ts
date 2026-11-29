@@ -105,6 +105,7 @@ export class ConversationStore {
         id TEXT PRIMARY KEY, title TEXT NOT NULL, workspaceRoot TEXT NOT NULL,
         provider TEXT NOT NULL, updatedAt INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS pending_history_cleanup (id INTEGER PRIMARY KEY CHECK (id = 1));
       CREATE TABLE IF NOT EXISTS messages (
         conversationId TEXT NOT NULL, id TEXT NOT NULL, role TEXT NOT NULL,
         content TEXT NOT NULL, toolStatus TEXT, createdAt INTEGER NOT NULL, context TEXT, presentation TEXT,
@@ -493,9 +494,24 @@ export class ConversationStore {
   clearHistory(): void {
     this.db.transaction(() => {
       this.db.exec(
-        'DELETE FROM messages; DELETE FROM changes; DELETE FROM filing_batches; DELETE FROM conversations;',
+        'INSERT OR IGNORE INTO pending_history_cleanup VALUES (1); DELETE FROM messages; DELETE FROM changes; DELETE FROM filing_batches; DELETE FROM conversations;',
       )
     })()
+  }
+
+  historyCleanupPending(): boolean {
+    return !!this.db.prepare('SELECT id FROM pending_history_cleanup').get()
+  }
+
+  historyFileOwners(): { images: Set<string>; backups: Set<string> } {
+    return {
+      images: new Set(this.db.prepare('SELECT id FROM conversations').pluck().all() as string[]),
+      backups: new Set(this.db.prepare('SELECT id FROM changes').pluck().all() as string[]),
+    }
+  }
+
+  finishHistoryCleanup(): void {
+    this.db.exec('DELETE FROM pending_history_cleanup')
   }
 
   close(): void {

@@ -60,11 +60,14 @@ it('keeps the selected model stable, loads only when opened, and offers refresh 
     expect(agentCommand).not.toHaveBeenCalled()
     view.flushSync(() => props().onOpenChange!(true))
     expect(props().loading).toBe(true)
-    expect(props().displayValue).toBe('DeepSeek Flash')
+    expect(props().displayValue).toBe('deepseek-flash')
     expect(initial.onChange).not.toHaveBeenCalled()
-    finish({ apiCatalog: { source: 'remote', models: [{ id: 'deepseek-flash', label: 'Flash' }] } })
+    finish({
+      apiCatalog: { source: 'remote', models: [{ id: 'deepseek-flash', label: 'DeepSeek Flash' }] },
+    })
     await vi.waitFor(() => expect(props().loading).toBe(false))
-    expect(props().options).toEqual([{ value: 'deepseek-flash', label: 'Flash' }])
+    expect(props().options).toEqual([{ value: 'deepseek-flash', label: 'deepseek-flash' }])
+    expect(props().displayValue).toBe(props().options[0].label)
     view.flushSync(() => props().onOpenChange!(true))
     expect(agentCommand).toHaveBeenCalledTimes(1)
     view.flushSync(() => props().action!.onSelect())
@@ -95,7 +98,7 @@ it('ignores results for an old draft key, and keeps failed queries retryable wit
     vi.mocked(agentCommand).mockRejectedValueOnce(new Error('AGENT_API_AUTH_FAILED'))
     view.flushSync(() => props().onOpenChange!(true))
     await vi.waitFor(() => expect(props().emptyText).toBe('AGENT_API_AUTH_FAILED'))
-    expect(props().displayValue).toBe('DeepSeek Flash')
+    expect(props().displayValue).toBe('deepseek-flash')
     expect(initial.onChange).not.toHaveBeenCalled()
     expect(agentCommand).toHaveBeenLastCalledWith(expect.objectContaining({ apiKey: 'new-key' }))
   } finally {
@@ -109,7 +112,7 @@ it('labels built-in fallback directories and keeps manual entry available', asyn
       source: 'curated',
       verifiedAt: '2026-10-30',
       warning: 'AGENT_API_TIMEOUT',
-      models: [{ id: 'deepseek-flash', label: 'Flash' }],
+      models: [{ id: 'deepseek-flash', label: 'DeepSeek Flash' }],
     },
   })
   const view = await render()
@@ -123,7 +126,7 @@ it('labels built-in fallback directories and keeps manual entry available', asyn
     )
     view.flushSync(() =>
       view.window.document
-        .querySelector<HTMLButtonElement>('.agent-api-model-meta button')!
+        .querySelector<HTMLButtonElement>('.agent-api-model-control .ui-button')!
         .click(),
     )
     expect(view.window.document.querySelector<HTMLInputElement>('input')?.value).toBe(
@@ -138,7 +141,7 @@ it('labels built-in fallback directories and keeps manual entry available', asyn
 it('shows a failed refresh alongside the previous catalog instead of silently keeping stale options', async () => {
   vi.mocked(agentCommand)
     .mockResolvedValueOnce({
-      apiCatalog: { source: 'remote', models: [{ id: 'deepseek-flash', label: 'Flash' }] },
+      apiCatalog: { source: 'remote', models: [{ id: 'deepseek-flash', label: 'DeepSeek Flash' }] },
     })
     .mockRejectedValueOnce(new Error('AGENT_API_NETWORK_ERROR'))
   const view = await render()
@@ -152,6 +155,22 @@ it('shows a failed refresh alongside the previous catalog instead of silently ke
     expect(view.window.document.querySelector('[role="status"]')?.textContent).toContain(
       'AGENT_API_NETWORK_ERROR',
     )
+    expect(initial.onChange).not.toHaveBeenCalled()
+  } finally {
+    view.close()
+  }
+})
+
+it('explains a missing current model without selecting the first available model', async () => {
+  vi.mocked(agentCommand).mockResolvedValue({
+    apiCatalog: { source: 'remote', models: [{ id: 'other', label: 'Other' }] },
+  })
+  const view = await render()
+  try {
+    view.flushSync(() => props().onOpenChange!(true))
+    await vi.waitFor(() => expect(props().notice).toBe('agent.modelNotListed'))
+    expect(props().displayValue).toBe('deepseek-flash')
+    expect(props().options).toEqual([{ value: 'other', label: 'other' }])
     expect(initial.onChange).not.toHaveBeenCalled()
   } finally {
     view.close()

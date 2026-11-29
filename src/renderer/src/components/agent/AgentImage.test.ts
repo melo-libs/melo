@@ -2,6 +2,8 @@ import { createElement } from 'react'
 import { parseHTML } from 'linkedom'
 import { expect, it, vi } from 'vitest'
 import { AgentImage } from './AgentImage'
+import { getDefaultStore } from 'jotai'
+import { agentImageVersionAtom } from '../../store/agentImages'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -85,6 +87,43 @@ it('keeps a failed remote image visible with an explicit open action', async () 
     expect(invoke).toHaveBeenCalledWith('invoke-open-external', { url: link.href })
   } finally {
     flushSync(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it('removes a resolved conversation preview after its stored images are cleared', async () => {
+  const { window } = parseHTML('<html><body><div id="root"></div></body></html>')
+  vi.stubGlobal('window', window)
+  vi.stubGlobal('document', window.document)
+  const invoke = vi
+    .fn()
+    .mockResolvedValueOnce({
+      success: true,
+      data: { imagePreview: 'data:image/png;base64,aW1hZ2U=' },
+    })
+    .mockResolvedValue({ success: false, error: 'Image removed' })
+  Object.assign(window, { api: { invoke } })
+  const { createRoot } = await import('react-dom/client')
+  const { flushSync } = await import('react-dom')
+  const root = createRoot(window.document.getElementById('root')!)
+  const store = getDefaultStore()
+  const source = 'melo-image:00000000-0000-4000-8000-000000000001/image.png'
+  try {
+    flushSync(() => root.render(createElement(AgentImage, { source, alt: 'Generated' })))
+    await vi.waitFor(() => expect(window.document.querySelector('img')).not.toBeNull())
+    expect(invoke).toHaveBeenCalledWith('agent-command', {
+      action: 'conversation-image-preview',
+      source,
+    })
+    flushSync(() => store.set(agentImageVersionAtom, (version) => version + 1))
+    await vi.waitFor(() =>
+      expect(window.document.querySelector('.agent-image-fallback')).not.toBeNull(),
+    )
+    expect(window.document.querySelector('img')).toBeNull()
+    expect(invoke).toHaveBeenCalledTimes(2)
+  } finally {
+    flushSync(() => root.unmount())
+    store.set(agentImageVersionAtom, 0)
     vi.unstubAllGlobals()
   }
 })
