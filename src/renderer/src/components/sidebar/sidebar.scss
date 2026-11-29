@@ -421,6 +421,7 @@
 /* Active is a terminal state — no darker hover on top (same call as the
    bubble menu's active buttons; Finder rows behave the same). Deviation
    from the design source, which darkened to --sel-row-hover. */
+.tree-row.selected.multi-selected,
 .tree-row.active {
   background: var(--accent-soft);
   color: var(--accent);
@@ -1289,6 +1290,7 @@
     background: var(--paper-3);
   }
 
+  .tree-row.selected.multi-selected,
   .tree-row.active,
   .sf-row.active {
     background: var(--sel-row);

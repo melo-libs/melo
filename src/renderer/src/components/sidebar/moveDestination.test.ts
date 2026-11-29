@@ -44,10 +44,10 @@ describe('move destination helpers', () => {
       { id: '/ws/archive', name: 'archive', path: 'archive' },
       { id: '/ws/archive/ideas', name: 'ideas', path: 'archive / ideas' },
     ]
-    expect(searchMoveFolders(folders, file, 'archive ideas').map((item) => item.id)).toEqual([
+    expect(searchMoveFolders(folders, [file], 'archive ideas').map((item) => item.id)).toEqual([
       '/ws/archive/ideas',
     ])
-    expect(searchMoveFolders(folders, file, 'notes')).toEqual([])
+    expect(searchMoveFolders(folders, [file], 'notes')).toEqual([])
   })
 
   it('builds a workspace-rooted breadcrumb', () => {

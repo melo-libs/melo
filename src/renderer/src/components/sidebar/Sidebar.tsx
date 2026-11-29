@@ -27,6 +27,7 @@ import {
   treeCreatingAtom,
   treeCreatingFolderAtom,
   treeSelectionAtom,
+  treeRowsAtom,
   workspacePathAtom,
   workspaceTreeAtom,
 } from '../../store/workspace'
@@ -40,8 +41,11 @@ import { ancestorChain, findNode, sortNodes, type TreeSortRule } from './treeOps
 import type { ContextAction } from './FileContextMenu'
 import type { FileNode } from './types'
 import { safeName } from '../../lib/safeName'
+import { selectFiles, visibleFiles } from './treeSelection'
 import { useFileActions } from './useFileActions'
 import './sidebar.scss'
+
+const emptySelection = new Set<string>()
 
 interface SidebarProps {
   onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void
@@ -55,6 +59,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
   const activeTabId = useAtomValue(activeTabIdAtom)
   const [, setActiveId] = useAtom(activeNoteAtom)
   const [selectedId, setSelectedId] = useAtom(treeSelectionAtom)
+  const [selection, setSelection] = useAtom(treeRowsAtom)
   const [directoryToReveal, setDirectoryToReveal] = useAtom(revealDirectoryAtom)
   const pushRecent = useSetAtom(recentNotesAtom)
   const setSearchOpen = useSetAtom(searchOpenAtom)
@@ -130,7 +135,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
   }
 
   const fileActions = useFileActions({ onRevealFolder: revealFolder })
-  const { reload, fail, reconcile, inboxId } = fileActions
+  const { reload, fail, inboxId } = fileActions
 
   const onAction = async (action: ContextAction, node: FileNode) => {
     if (action === 'new-note-in') {
@@ -297,27 +302,28 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     doNewFolder()
   }, [creatingFolder]) // eslint-disable-line
 
-  /** Drag a node into a folder. No-ops: itself, its descendants, its parent. */
-  const onMoveNode = async (sourceId: string, folderId: string) => {
+  const moveSources = (node: FileNode) =>
+    selection.ids.size > 1 && selection.ids.has(node.id)
+      ? visibleFiles(tree, expanded, treeSort).filter((file) => selection.ids.has(file.id))
+      : [node]
+
+  const onTreeAction = (action: ContextAction, node: FileNode) => {
+    if (action === 'move-picker') fileActions.openMovePicker(moveSources(node))
+    else void onAction(action, node)
+  }
+
+  const onMoveNode = (sourceId: string, folderId: string) => {
     setDraggingId(null)
     setDropId(null)
-    if (sourceId === folderId) return
-    // Not into a descendant (either path separator flavor).
-    if (folderId.startsWith(sourceId + '/') || folderId.startsWith(sourceId + '\\')) return
-    // Not into its current directory (a same-dir move would dupe as "(1)").
-    // Trailing separators are normalized so filesystem roots compare too.
-    const cut = Math.max(sourceId.lastIndexOf('/'), sourceId.lastIndexOf('\\'))
-    const sourceDir = sourceId.slice(0, cut) || sourceId[cut]
-    const strip = (p: string) => (p.length > 1 ? p.replace(/[\\/]+$/, '') : p)
-    if (strip(sourceDir) === strip(folderId)) return
-    const res = await window.api.invoke(IpcChannels.InvokeMoveFile, {
-      sourcePath: sourceId,
-      targetPath: folderId,
-    })
-    if (!res.success) return fail(res.error, t('sidebar.couldNotMove'))
-    const next = await reload()
-    revealFolder(next, folderId)
-    reconcile(next)
+    const node = findNode(tree, sourceId)
+    if (node) void fileActions.moveNodes(moveSources(node), folderId)
+  }
+
+  const onSelectFile = (id: string, event: React.MouseEvent) => {
+    const toggle = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
+    if (!toggle && !event.shiftKey) return activateNote(id)
+    setSelection(selectFiles(selection, visibleFiles(tree, expanded, treeSort), id, event.shiftKey))
+    setActiveSmartId(null)
   }
 
   // The shortcuts advertised in the context menu, acting on the selected
@@ -411,7 +417,10 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
               <ContextMenu.Trigger asChild>
                 <button
                   className={'sf-row' + (f.id === activeSmartId ? ' active' : '')}
-                  onClick={() => setActiveSmartId(f.id)}
+                  onClick={() => {
+                    setSelectedId(null)
+                    setActiveSmartId(f.id)
+                  }}
                 >
                   <SIcon n={f.glyph} s={15} cls="sf-glyph" />
                   <span className="sf-row-label">{name}</span>
@@ -569,8 +578,12 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
           <TreeNode
             key={node.id}
             node={node}
-            activeId={activeSmartId ? null : activeTabId}
-            selectedId={activeSmartId ? null : selectedId}
+            activeId={
+              activeSmartId || selection.ids.size > 1 || (selection.anchor && !selection.ids.size)
+                ? null
+                : activeTabId
+            }
+            selectedIds={activeSmartId ? emptySelection : selection.ids}
             expanded={expanded}
             recentIds={[]}
             sortRule={treeSort}
@@ -583,10 +596,10 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
             dropId={dropId}
             onDropHint={setDropId}
             onMoveNode={onMoveNode}
-            onActivate={activateNote}
-            onSelectFolder={selectFolder}
+            onSelectFile={onSelectFile}
+            onSelectRow={selectFolder}
             onToggle={onToggle}
-            onAction={onAction}
+            onAction={onTreeAction}
           />
         ))}
       </div>

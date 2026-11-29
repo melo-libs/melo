@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { IpcChannels } from '@shared/types/ipc'
@@ -10,6 +10,7 @@ import { safeName } from '../../lib/safeName'
 import {
   activeNoteAtom,
   treeSelectionAtom,
+  treeRowsAtom,
   workspacePathAtom,
   workspaceTreeAtom,
 } from '../../store/workspace'
@@ -19,7 +20,7 @@ import { appStore } from '../../store/appStore'
 import { PropertiesCard } from './PropertiesCard'
 import { MoveDestinationDialog } from './MoveDestinationDialog'
 import { findNode, flattenFolders } from './treeOps'
-import { isInsidePath } from './moveDestination'
+import { canMoveToFolder, isInsidePath } from './moveDestination'
 import type { ContextAction } from './FileContextMenu'
 import type { FileNode } from './types'
 
@@ -38,7 +39,13 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
   const [, setSelectedId] = useAtom(treeSelectionAtom)
   const closeTab = useSetAtom(closeTabAtom)
   const [propsNode, setPropsNode] = useState<FileNode | null>(null)
-  const [moveSource, setMoveSource] = useState<FileNode | null>(null)
+  const [moveRequest, setMoveRequest] = useState<{ workspace: string; nodes: FileNode[] } | null>(
+    null,
+  )
+  const moving = useRef(false)
+  const openMovePicker = (nodes: FileNode[]) => {
+    if (workspacePath && nodes.length) setMoveRequest({ workspace: workspacePath, nodes })
+  }
 
   const folders = useMemo(() => {
     if (!workspacePath) return flattenFolders(tree)
@@ -51,7 +58,7 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
     if (!workspacePath) return tree
     try {
       const next = await loadTree(workspacePath)
-      setTree(next)
+      if (appStore.get(workspacePathAtom) === workspacePath) setTree(next)
       return next
     } catch {
       toast(t('sidebar.rereadFailed'))
@@ -98,35 +105,91 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
     return remap
   }
 
+  const moveNodes = async (nodes: FileNode[], destination: string) => {
+    const candidates = nodes.filter((node) => canMoveToFolder(node, destination))
+    if (moving.current || !candidates.length) return
+    moving.current = true
+    const moved = new Map<string, string>()
+    const failed: string[] = []
+    const renamed: string[] = []
+    try {
+      for (const node of candidates) {
+        if (appStore.get(workspacePathAtom) !== workspacePath) break
+        const openTabs = appStore
+          .get(tabsAtom)
+          .filter(
+            (tab) =>
+              tab.id === node.id || (node.kind === 'folder' && isInsidePath(tab.id, node.id)),
+          )
+        let saved = true
+        for (const tab of openTabs) {
+          if (!(await flush(tab.id))) {
+            saved = false
+            break
+          }
+        }
+        if (!saved) {
+          failed.push(node.id)
+          continue
+        }
+        if (appStore.get(workspacePathAtom) !== workspacePath) return
+        const res = await window.api.invoke(IpcChannels.InvokeMoveFile, {
+          sourcePath: node.id,
+          targetPath: destination,
+        })
+        if (!res.success || !res.data) {
+          failed.push(res.error ? node.id + ' — ' + res.error : node.id)
+          continue
+        }
+        if (appStore.get(workspacePathAtom) !== workspacePath) return
+        const newPath = res.data.newPath
+        moved.set(node.id, newPath)
+        const name = newPath.split(/[\\/]/).pop()
+        if (name && name !== node.name) renamed.push(node.name + ' → ' + name)
+        for (const tab of openTabs) await closeSession(tab.id, { discard: true })
+        const remap = remapTabs(node.id, newPath, new Set(openTabs.map((tab) => tab.id)))
+        onPathChanged?.(node.id, newPath)
+        setPropsNode((value) => (value ? { ...value, id: remap(value.id) } : value))
+      }
+      if (appStore.get(workspacePathAtom) !== workspacePath) return
+      const next = await reload()
+      if (appStore.get(workspacePathAtom) !== workspacePath) return
+      if (moved.size) {
+        appStore.set(treeRowsAtom, (selection) => ({
+          ids: new Set(Array.from(selection.ids, (id) => moved.get(id) ?? id)),
+          anchor: selection.anchor ? (moved.get(selection.anchor) ?? selection.anchor) : null,
+        }))
+        onRevealFolder?.(next, destination)
+      }
+      reconcile(next)
+      if (failed.length || renamed.length) {
+        const message = t('sidebar.moveResult', { count: moved.size })
+        const detail = [
+          renamed.length && t('sidebar.moveRenamed') + '\n' + renamed.join('\n'),
+          failed.length && t('sidebar.moveFailed') + '\n' + failed.join('\n'),
+        ]
+          .filter(Boolean)
+          .join('\n\n')
+        await window.api.invoke(IpcChannels.InvokeShowMessageBox, {
+          type: failed.length ? 'warning' : 'info',
+          title: t('moveDialog.title'),
+          buttons: [t('common.done')],
+          message,
+          detail,
+        })
+      }
+    } finally {
+      moving.current = false
+    }
+  }
+
   const onAction = async (action: ContextAction, node: FileNode) => {
     if (action === 'duplicate') {
       const res = await window.api.invoke(IpcChannels.InvokeCopyFile, { sourcePath: node.id })
       if (!res.success) return fail(res.error, t('sidebar.couldNotDuplicate'))
       await reload()
     } else if (action === 'move-picker') {
-      setMoveSource(node)
-    } else if (action.startsWith('move:')) {
-      const destId = action.slice(5)
-      const openTabs = appStore
-        .get(tabsAtom)
-        .filter(
-          (tab) => tab.id === node.id || (node.kind === 'folder' && isInsidePath(tab.id, node.id)),
-        )
-      for (const tab of openTabs) {
-        if (!(await flush(tab.id))) return
-      }
-      const res = await window.api.invoke(IpcChannels.InvokeMoveFile, {
-        sourcePath: node.id,
-        targetPath: destId,
-      })
-      if (!res.success || !res.data) return fail(res.error, t('sidebar.couldNotMove'))
-      for (const tab of openTabs) await closeSession(tab.id, { discard: true })
-      const remap = remapTabs(node.id, res.data.newPath, new Set(openTabs.map((tab) => tab.id)))
-      onPathChanged?.(node.id, res.data.newPath)
-      const next = await reload()
-      setPropsNode((value) => (value ? findNode(next, remap(value.id)) : value))
-      onRevealFolder?.(next, destId)
-      reconcile(next)
+      openMovePicker([node])
     } else if (action === 'delete') {
       if (!window.confirm(t('sidebar.confirmTrash', { name: node.name }))) return
       // Cancel pending saves before trashing so a timer cannot resurrect the file.
@@ -187,22 +250,30 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
   const dialogs = (
     <>
       <PropertiesCard node={propsNode} onClose={() => setPropsNode(null)} />
-      {moveSource && workspacePath && (
+      {moveRequest && moveRequest.workspace === workspacePath && (
         <MoveDestinationDialog
-          key={moveSource.id}
-          source={moveSource}
+          sources={moveRequest.nodes}
           folders={folders}
           workspaceId={workspacePath}
-          onClose={() => setMoveSource(null)}
+          onClose={() => setMoveRequest(null)}
           onMove={(folderId) => {
-            const source = moveSource
-            setMoveSource(null)
-            void onAction(`move:${folderId}`, source)
+            setMoveRequest(null)
+            void moveNodes(moveRequest.nodes, folderId)
           }}
         />
       )}
     </>
   )
 
-  return { onAction, commitRename, reload, fail, reconcile, inboxId, dialogs }
+  return {
+    onAction,
+    openMovePicker,
+    moveNodes,
+    commitRename,
+    reload,
+    fail,
+    reconcile,
+    inboxId,
+    dialogs,
+  }
 }

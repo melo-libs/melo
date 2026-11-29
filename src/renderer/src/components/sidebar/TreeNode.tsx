@@ -14,8 +14,8 @@ export interface TreeNodeProps {
   node: FileNode
   /** File currently open in the editor. */
   activeId: string | null
-  /** Last-clicked tree row (file or folder) — may differ from activeId. */
-  selectedId: string | null
+  selectedIds: ReadonlySet<string>
+  onSelectFile: (id: string, event: React.MouseEvent) => void
   expanded: Record<string, boolean>
   recentIds: string[]
   sortRule: TreeSortRule
@@ -32,8 +32,7 @@ export interface TreeNodeProps {
   dropId?: string | null
   onDropHint?: (id: string | null) => void
   onMoveNode?: (sourceId: string, folderId: string) => void
-  onActivate: (id: string) => void
-  onSelectFolder: (id: string) => void
+  onSelectRow: (id: string) => void
   onToggle: (id: string) => void
   onAction: (action: ContextAction, node: FileNode) => void
 }
@@ -41,7 +40,8 @@ export interface TreeNodeProps {
 export const TreeNode = ({
   node,
   activeId,
-  selectedId,
+  selectedIds,
+  onSelectFile,
   expanded,
   recentIds,
   sortRule,
@@ -54,8 +54,7 @@ export const TreeNode = ({
   dropId,
   onDropHint,
   onMoveNode,
-  onActivate,
-  onSelectFolder,
+  onSelectRow,
   onToggle,
   onAction,
 }: TreeNodeProps) => {
@@ -117,7 +116,7 @@ export const TreeNode = ({
     },
   }
   const isActive = activeId === node.id
-  const isSelected = selectedId === node.id
+  const isSelected = selectedIds.has(node.id)
   const isInbox = node.system === 'inbox'
   const recent = recentIds.includes(node.id)
   const clipHost = !isFolder ? node.source?.host : undefined
@@ -131,25 +130,33 @@ export const TreeNode = ({
 
   return (
     <div className="tree-node">
-      <FileContextMenu node={node} onAction={onAction}>
+      <FileContextMenu
+        node={node}
+        onAction={onAction}
+        selectionCount={isSelected ? selectedIds.size : 1}
+      >
         <div
           className={cn(
             'tree-row',
             isActive && 'active',
             isSelected && 'selected',
+            isSelected && selectedIds.size > 1 && 'multi-selected',
             isInbox && 'inbox-row',
             recent && 'recent',
             isRenaming && 'renaming',
             draggingId === node.id && 'dragging',
             dropId === node.id && 'drop-inside',
           )}
-          onClick={() => {
+          onContextMenuCapture={() => {
+            if (!isSelected && !isRenaming) onSelectRow(node.id)
+          }}
+          onClick={(event) => {
             if (isRenaming) return
             if (isFolder) {
-              onSelectFolder(node.id)
+              onSelectRow(node.id)
               onToggle(node.id)
             } else {
-              onActivate(node.id)
+              onSelectFile(node.id, event)
             }
           }}
           {...dragHandlers}
@@ -220,7 +227,8 @@ export const TreeNode = ({
               key={child.id}
               node={child}
               activeId={activeId}
-              selectedId={selectedId}
+              selectedIds={selectedIds}
+              onSelectFile={onSelectFile}
               expanded={expanded}
               recentIds={recentIds}
               sortRule={sortRule}
@@ -233,8 +241,7 @@ export const TreeNode = ({
               dropId={dropId}
               onDropHint={onDropHint}
               onMoveNode={onMoveNode}
-              onActivate={onActivate}
-              onSelectFolder={onSelectFolder}
+              onSelectRow={onSelectRow}
               onToggle={onToggle}
               onAction={onAction}
             />

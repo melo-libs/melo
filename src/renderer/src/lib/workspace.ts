@@ -8,7 +8,12 @@ import { restoreTabSession } from '../store/tabSession'
 import type { FileNode } from '../components/sidebar/types'
 import type { FileKind } from '../components/FileTypeIcon'
 import { appStore } from '../store/appStore'
-import { indexingAtom, workspacePathAtom, workspaceTreeAtom } from '../store/workspace'
+import {
+  indexingAtom,
+  treeSelectionAtom,
+  workspacePathAtom,
+  workspaceTreeAtom,
+} from '../store/workspace'
 
 /* ============================================================
    Workspace loading — open / restore the workspace folder and
@@ -307,6 +312,7 @@ export async function adoptWorkspace(dir: string): Promise<void> {
   const reg = await window.api.invoke(IpcChannels.InvokeRegisterWorkspace, { path: dir })
   const root = reg.success && reg.data ? reg.data.path : dir
   const tree = await ensureInbox(root, await loadTree(root))
+  if (appStore.get(workspacePathAtom) !== root) appStore.set(treeSelectionAtom, null)
   appStore.set(workspaceTreeAtom, tree)
   appStore.set(workspacePathAtom, root)
   // Reopen this workspace's last session first — the first-use guide opens a tab,
