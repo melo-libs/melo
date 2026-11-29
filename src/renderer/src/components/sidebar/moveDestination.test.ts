@@ -48,6 +48,10 @@ describe('move destination helpers', () => {
       '/ws/archive/ideas',
     ])
     expect(searchMoveFolders(folders, [file], 'notes')).toEqual([])
+    const otherParent = { ...file, id: '/ws/archive/b.md' }
+    expect(searchMoveFolders(folders, [file, otherParent], 'notes').map((item) => item.id)).toEqual(
+      ['/ws/notes'],
+    )
   })
 
   it('builds a workspace-rooted breadcrumb', () => {
