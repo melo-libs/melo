@@ -11,16 +11,28 @@ let target: SettingsTarget | undefined
 
 export const getSettingsWindow = () =>
   settingsWindow && !settingsWindow.isDestroyed() ? settingsWindow : null
-export const getSettingsTarget = () => target
+let rendererReady = false
+export function takeSettingsTarget(sender: Electron.WebContents): SettingsTarget | undefined {
+  if (getSettingsWindow()?.webContents !== sender) return
+  rendererReady = true
+  const requested = target
+  target = undefined
+  return requested
+}
 
 export const openSettingsWindow = (destination?: SettingsTarget): void => {
-  if (destination) target = destination
   if (settingsWindow && !settingsWindow.isDestroyed()) {
-    if (destination) settingsWindow.webContents.send(IpcChannels.OnSettingsNavigate, destination)
+    if (destination) {
+      if (rendererReady)
+        settingsWindow.webContents.send(IpcChannels.OnSettingsNavigate, destination)
+      else target = destination
+    }
     if (settingsWindow.isMinimized()) settingsWindow.restore()
     settingsWindow.focus()
     return
   }
+  target = destination
+  rendererReady = false
   settingsWindow = new BrowserWindow({
     titleBarStyle: 'hidden',
     trafficLightPosition: { x: 14, y: 17 },
@@ -45,6 +57,9 @@ export const openSettingsWindow = (destination?: SettingsTarget): void => {
   settingsWindow.webContents.setWindowOpenHandler(({ url }) => {
     setImmediate(() => shell.openExternal(url))
     return { action: 'deny' }
+  })
+  settingsWindow.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) rendererReady = false
   })
   settingsWindow.once('ready-to-show', () => settingsWindow?.show())
   settingsWindow.on('closed', () => {

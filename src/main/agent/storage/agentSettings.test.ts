@@ -38,7 +38,7 @@ it('exposes only a masked identifier for new and older saved keys and hides shor
       provider: 'codex',
       baseUrl: 'https://api.example.com',
       model: 'fixture',
-      apiKey: 'short-key',
+      apiKey: '1234567890123',
     })
     expect(restored.keyHint('codex')).toBe('••••••••')
     restored.removeApiKey('claude')

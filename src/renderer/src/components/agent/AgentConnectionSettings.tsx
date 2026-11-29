@@ -53,6 +53,7 @@ export interface ConnectionDraft {
   baseUrl?: string
   model?: string
   apiKey?: string
+  replacementModel?: string
   replacingKey?: boolean
 }
 
@@ -83,7 +84,6 @@ export function AgentConnectionSettings({
     configuration.apiService,
   )
   const apiService = draft?.apiService ?? savedService
-  const apiKey = draft?.apiKey ?? ''
   const replacingKey = draft?.replacingKey ?? false
   const baseUrl =
     draft?.baseUrl ?? normalizeAgentApiUrl(configuration.provider, configuration.baseUrl)
@@ -98,8 +98,8 @@ export function AgentConnectionSettings({
   )
   const access = viewAccess ?? configuration.access
   const editDraft = (changes: ConnectionDraft) => onDraftChange({ ...draft, ...changes })
-  const [replacementModel, setReplacementModel] = useState<string | null>(null)
-  const replaceModel = replacementModel !== null
+  const replacementModel = draft?.replacementModel
+  const replaceModel = replacementModel !== undefined
   const [confirmRemoveKey, setConfirmRemoveKey] = useState(false)
   const [keyHint, setKeyHint] = useState(configuration.apiKeyHint)
   const [keyHintError, setKeyHintError] = useState('')
@@ -141,6 +141,8 @@ export function AgentConnectionSettings({
   const hasKey =
     configuration.hasApiKey &&
     canReuseAgentApiKey(configuration.provider, configuration, { baseUrl, apiService })
+  const showSavedKey = hasKey && !replacingKey
+  const apiKey = showSavedKey ? '' : (draft?.apiKey ?? '')
   useEffect(() => {
     setKeyHintError('')
     setKeyHint(hasKey ? configuration.apiKeyHint : undefined)
@@ -170,7 +172,6 @@ export function AgentConnectionSettings({
   const keyErrorId = useId()
   const keyId = useId()
   const keyHelpId = useId()
-  const showSavedKey = hasKey && !replacingKey
   const changingKey = hasKey && replacingKey
   const removeKeyId = useId()
   const providerName = configuration.provider === 'claude' ? 'Claude Code' : 'Codex'
@@ -261,7 +262,6 @@ export function AgentConnectionSettings({
       toast(t(keyOnly ? 'agent.keyUpdated' : 'agent.connectionSaved'))
       needsRuntime = !updated.runtimeAvailable
     })
-    if (saved) setReplacementModel(null)
     if (saved && needsRuntime)
       await run('install', async () => {
         await agentCommand({ action: 'install', provider: configuration.provider })
@@ -289,7 +289,7 @@ export function AgentConnectionSettings({
       <div className="agent-settings-fields">
         <fieldset className="agent-tool-choice">
           <legend className="agent-settings-heading">
-            <strong>Harness</strong>
+            <strong>{t('agent.harness')}</strong>
             <span>{t('agent.harnessHelp')}</span>
           </legend>
           <div className="agent-tool-cards">
@@ -299,19 +299,17 @@ export function AgentConnectionSettings({
               const usesApi = selected ? configuration.access === 'api' : profile?.access === 'api'
               const apiConfigured = selected ? savedApiReady : profile?.apiConfigured
               const apiStatus =
-                replacingKey && hasKey && configuration.apiVerified
-                  ? 'api-connected'
-                  : pending === 'save' || pending === 'test'
-                    ? 'api-checking'
-                    : apiError
-                      ? 'api-error'
-                      : verified
-                        ? 'api-connected'
-                        : apiEdited
-                          ? 'api-unverified'
-                          : apiConfigured
-                            ? 'api-configured'
-                            : 'api-unconfigured'
+                pending === 'save' || pending === 'save-key' || pending === 'test'
+                  ? 'api-checking'
+                  : apiError
+                    ? 'api-error'
+                    : verified || (changingKey && configuration.apiVerified)
+                      ? 'api-connected'
+                      : apiEdited
+                        ? 'api-unverified'
+                        : apiConfigured
+                          ? 'api-configured'
+                          : 'api-unconfigured'
               const status =
                 selected && access === 'api'
                   ? apiStatus
@@ -373,7 +371,7 @@ export function AgentConnectionSettings({
                         : 'agent.chatgptAccount',
                     ),
                   },
-                  { value: 'api', label: 'API key' },
+                  { value: 'api', label: t('agent.apiKey') },
                 ]}
                 onChange={(value) => void chooseAccess(value)}
               />
@@ -474,6 +472,10 @@ export function AgentConnectionSettings({
                     onChange={(value) =>
                       change(() => {
                         if (value === apiService) return
+                        if (value === savedService && configuration.baseUrl) {
+                          onDraftChange(undefined)
+                          return
+                        }
                         const next = presets.find((item) => item.id === value)!
                         onDraftChange({
                           apiService: next.id,
@@ -496,14 +498,14 @@ export function AgentConnectionSettings({
                   ref={keyError || apiError?.operation === 'save-key' ? errorElement : undefined}
                 >
                   <label htmlFor={showSavedKey ? undefined : keyId}>
-                    {changingKey ? t('agent.newKey') : 'API key'}
+                    {changingKey ? t('agent.newKey') : t('agent.apiKey')}
                   </label>
                   <div className="agent-key-row">
                     {showSavedKey ? (
                       <div
                         className="agent-saved-key"
                         role="status"
-                        aria-label={t('agent.keySaved')}
+                        aria-label={t('agent.keySaved', { hint: keyHint ?? '••••••••' })}
                       >
                         <span className="agent-key-hint">{keyHint ?? '••••••••'}</span>
                       </div>
@@ -524,7 +526,9 @@ export function AgentConnectionSettings({
                         autoCapitalize="off"
                         spellCheck={false}
                         onChange={(event) =>
-                          change(() => editDraft({ apiKey: event.target.value }))
+                          change(() =>
+                            editDraft({ apiKey: event.target.value, apiService, baseUrl }),
+                          )
                         }
                       />
                     )}
@@ -535,8 +539,11 @@ export function AgentConnectionSettings({
                         disabled={busy}
                         onClick={() =>
                           change(() => {
-                            setReplacementModel(null)
-                            editDraft({ replacingKey: true, apiKey: '' })
+                            editDraft({
+                              replacingKey: true,
+                              replacementModel: undefined,
+                              apiKey: '',
+                            })
                           })
                         }
                       >
@@ -571,9 +578,12 @@ export function AgentConnectionSettings({
                             sideOffset={8}
                             collisionPadding={12}
                             aria-labelledby={removeKeyId}
+                            aria-describedby={`${removeKeyId}-description`}
                           >
                             <h3 id={removeKeyId}>{t('agent.removeKeyTitle')}</h3>
-                            <p>{t('agent.removeKeyHelp', { provider: providerName })}</p>
+                            <p id={`${removeKeyId}-description`}>
+                              {t('agent.removeKeyHelp', { provider: providerName })}
+                            </p>
                             {error?.operation === 'remove-key' && (
                               <p className="agent-error" role="alert">
                                 {agentErrorText(error.code)}
@@ -637,7 +647,7 @@ export function AgentConnectionSettings({
                           <Button
                             size="small"
                             disabled={busy}
-                            onClick={() => setReplacementModel(model)}
+                            onClick={() => editDraft({ replacementModel: model })}
                           >
                             {t('agent.changeModelWithKey')}
                           </Button>
@@ -648,7 +658,6 @@ export function AgentConnectionSettings({
                           disabled={busy}
                           onClick={() =>
                             change(() => {
-                              setReplacementModel(null)
                               const remaining: ConnectionDraft = {}
                               if (apiService !== savedService) remaining.apiService = apiService
                               if (
@@ -695,7 +704,9 @@ export function AgentConnectionSettings({
                       disabled={editingDisabled || replacingKey}
                       spellCheck={false}
                       autoComplete="off"
-                      onChange={(event) => change(() => editDraft({ baseUrl: event.target.value }))}
+                      onChange={(event) =>
+                        change(() => editDraft({ baseUrl: event.target.value, apiKey: undefined }))
+                      }
                       placeholder={
                         configuration.provider === 'claude'
                           ? 'https://api.anthropic.com'
@@ -738,7 +749,9 @@ export function AgentConnectionSettings({
               disabled={editingDisabled || (replacingKey && !replaceModel)}
               onChange={(value) =>
                 change(() =>
-                  replaceModel ? setReplacementModel(value) : editDraft({ model: value }),
+                  replaceModel
+                    ? editDraft({ replacementModel: value })
+                    : editDraft({ model: value }),
                 )
               }
             />

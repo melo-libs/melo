@@ -1034,7 +1034,7 @@ try {
   const originalConnection = savedProfile().claude
   await prefs.getByRole('button', { name: 'Change API key…', exact: true }).click()
   await prefs.getByLabel('New API key', { exact: true }).fill('invalid-replacement')
-  await prefs.getByRole('button', { name: 'Verify and save', exact: true }).click()
+  await prefs.getByRole('button', { name: 'Verify and save key', exact: true }).click()
   await prefs.locator('.agent-key-error').waitFor()
   assert.deepEqual(savedProfile().claude, originalConnection)
   await prefs.locator('.agent-cancel-key').click()

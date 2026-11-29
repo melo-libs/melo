@@ -52,17 +52,23 @@ vi.mock('../ui/Select', () => ({
   Select: ({
     label,
     value,
+    options,
     onChange,
   }: {
     label: string
     value: string
+    options: { value: string; label: string }[]
     onChange(value: string): void
   }) =>
-    createElement('button', {
-      type: 'button',
-      'aria-label': label,
-      onClick: () => onChange(value),
-    }),
+    createElement(
+      'select',
+      {
+        'aria-label': label,
+        value,
+        onChange: (e: React.ChangeEvent<HTMLSelectElement>) => onChange(e.target.value),
+      },
+      options.map((o) => createElement('option', { key: o.value, value: o.value }, o.label)),
+    ),
 }))
 vi.mock('../Toaster', () => ({ toast: vi.fn() }))
 vi.mock('./AgentImageStorage', () => ({ AgentImageStorage: () => null }))
@@ -1286,12 +1292,93 @@ it('keeps a custom endpoint draft when the same service is reselected', async ()
       Simulate.change(key)
     })
     flushSync(() =>
-      window.document.querySelector<HTMLButtonElement>('[aria-label="agent.apiProvider"]')!.click(),
+      Simulate.change(window.document.querySelector('[aria-label="agent.apiProvider"]')!, {
+        target: { value: 'custom' } as HTMLSelectElement,
+      }),
     )
     expect(key.value).toBe('draft-key')
     expect(window.document.querySelector<HTMLInputElement>('.agent-api-model input')?.value).toBe(
       'custom-model',
     )
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('discards the alternate endpoint key before displaying or using the saved credential', async () => {
+  vi.mocked(agentCommand).mockImplementation(async (command) =>
+    command.action === 'configure' ? acceptApiConfiguration(command) : reply('signed-in'),
+  )
+  const saved = 'https://saved.example.com'
+  const { window, root, flushSync } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      apiService: 'custom',
+      baseUrl: saved,
+      model: 'fixture',
+      hasApiKey: true,
+      apiVerified: true,
+    },
+  })
+  try {
+    const { Simulate } = await import('react-dom/test-utils')
+    const doc = window.document
+    const type = (selector: string, value: string) =>
+      flushSync(() => {
+        const el = doc.querySelector<HTMLInputElement>(selector)!
+        el.value = value
+        Simulate.change(el)
+      })
+    type('.agent-api-advanced input', 'https://other.example.com')
+    type('input[type=password]', 'other-fixture-key')
+    type('.agent-api-advanced input', saved)
+    expect(doc.querySelector('input[type=password]')).toBeNull()
+    expect(doc.querySelector('.agent-key-hint')?.textContent).toBe('sk-••••••••1234')
+    type('.agent-api-model input', 'updated-model')
+    flushSync(() =>
+      doc
+        .querySelector('form')!
+        .dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })),
+    )
+    const call = vi.mocked(agentCommand).mock.calls.find(([cmd]) => cmd.action === 'configure')![0]
+    expect(call).toMatchObject({ baseUrl: saved, model: 'updated-model' })
+    expect(call).not.toHaveProperty('apiKey')
+  } finally {
+    flushSync(() => root.unmount())
+  }
+})
+
+it('restores the saved endpoint and model when switching back from another service', async () => {
+  vi.mocked(agentCommand).mockResolvedValue(reply('signed-in'))
+  const saved = 'https://saved.example.com'
+  const { window, flushSync, root } = await render({
+    ...setup,
+    configuration: {
+      ...setup.configuration,
+      access: 'api',
+      apiService: 'custom',
+      baseUrl: saved,
+      model: 'saved-model',
+      hasApiKey: true,
+    },
+  })
+  const { Simulate } = await import('react-dom/test-utils')
+  const select = window.document.querySelector<HTMLSelectElement>(
+    '[aria-label="agent.apiProvider"]',
+  )!
+  try {
+    flushSync(() => Simulate.change(select, { target: { value: 'deepseek' } as HTMLSelectElement }))
+    expect(window.document.querySelector('input[type=password]')).not.toBeNull()
+    flushSync(() => Simulate.change(select, { target: { value: 'custom' } as HTMLSelectElement }))
+    expect(
+      window.document.querySelector<HTMLInputElement>('.agent-api-advanced input')?.value,
+    ).toBe(saved)
+    expect(window.document.querySelector<HTMLInputElement>('.agent-api-model input')?.value).toBe(
+      'saved-model',
+    )
+    expect(window.document.querySelector('.agent-key-hint')).not.toBeNull()
   } finally {
     flushSync(() => root.unmount())
   }

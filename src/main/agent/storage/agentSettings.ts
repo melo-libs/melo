@@ -35,7 +35,7 @@ const PROFILE = z.object({
 const CONFIG = z.object({ provider: z.enum(['claude', 'codex']), claude: PROFILE, codex: PROFILE })
 
 const maskApiKey = (key: string) =>
-  key.length > 12 ? `${key.slice(0, 3)}••••••••${key.slice(-4)}` : '••••••••'
+  key.length >= 20 ? `${key.slice(0, 3)}••••••••${key.slice(-4)}` : '••••••••'
 
 export class AgentSettings {
   private value: z.infer<typeof CONFIG> = {
