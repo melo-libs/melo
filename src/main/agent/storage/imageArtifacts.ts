@@ -6,6 +6,7 @@ import { readAgentImage } from '../../libs/agentImage'
 
 export class ImageArtifacts {
   private readonly directory: string
+  private maintenance: Promise<void> = Promise.resolve()
 
   constructor(directory: string) {
     this.directory = path.join(directory, 'artifacts')
@@ -44,26 +45,46 @@ export class ImageArtifacts {
       throw new Error('Invalid image directory')
   }
 
-  async size(): Promise<number> {
-    let bytes = 0
-    const walk = async (directory: string): Promise<void> => {
-      for (const entry of await readdir(directory, { withFileTypes: true })) {
+  // Size reads and deletions share a queue so Settings never observes a half-cleared directory.
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.maintenance.then(operation)
+    this.maintenance = result.then(
+      () => {},
+      () => {},
+    )
+    return result
+  }
+
+  size(): Promise<number> {
+    return this.enqueue(() => this.measure())
+  }
+
+  private async measure(): Promise<number> {
+    const walk = async (directory: string): Promise<number> => {
+      let bytes = 0
+      const entries = await readdir(directory, { withFileTypes: true })
+      for (const entry of entries) {
         const file = path.join(directory, entry.name)
-        const stat = await lstat(file)
-        if (stat.isDirectory()) await walk(file)
-        else if (stat.isFile()) bytes += stat.size
+        try {
+          const stat = await lstat(file)
+          if (stat.isDirectory()) bytes += await walk(file)
+          else if (stat.isFile()) bytes += stat.size
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        }
       }
+      return bytes
     }
     try {
       await this.checkRoot()
-      await walk(this.directory)
+      return await walk(this.directory)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      return 0
     }
-    return bytes
   }
 
-  async clear(owners = new Set<string>()): Promise<void> {
-    await removeUnownedFiles(this.directory, owners)
+  clear(owners = new Set<string>()): Promise<void> {
+    return this.enqueue(() => removeUnownedFiles(this.directory, owners))
   }
 }

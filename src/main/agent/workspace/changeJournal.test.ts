@@ -93,6 +93,31 @@ it('reverses create, move, edit and trash in order, including after reopening st
   await expect(stat(path.join(root, 'note.md'))).rejects.toMatchObject({ code: 'ENOENT' })
   await expect(stat(path.join(root, 'Reference'))).rejects.toMatchObject({ code: 'ENOENT' })
 })
+it('cleans old backups while preserving a newer edit for undo', async () => {
+  const file = path.join(root, 'note.md')
+  await writeFile(file, 'first')
+  const edit = async (text: string) => {
+    const before = await documents.read(file)
+    return journal.apply(
+      conversation,
+      { kind: 'edit', path: 'note.md' },
+      () => documents.edit(file, before.revision, text),
+      before,
+      (result) => result.revision,
+    )
+  }
+  const old = await edit('second')
+  store.clearHistory()
+  conversation = store.create(root, 'claude')
+  const current = await edit('third')
+  await journal.clearBackups(store.historyFileOwners().backups)
+  await expect(stat(path.join(root, 'change-backups', old.change.id))).rejects.toMatchObject({
+    code: 'ENOENT',
+  })
+  await journal.undo(current.change.id, conversation.id, root)
+  expect(await readFile(file, 'utf8')).toBe('second')
+})
+
 it('preserves subsequent edits and new files when undo conflicts', async () => {
   const file = path.join(root, 'note.md')
   const created = await journal.apply(conversation, { kind: 'create-note', path: 'note.md' }, () =>

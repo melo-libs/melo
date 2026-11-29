@@ -8,7 +8,12 @@ export async function removeUnownedFiles(directory: string, owners: Set<string>)
     return
   }
   try {
-    if (!(await lstat(directory)).isDirectory()) throw new Error('Invalid history files directory')
+    const stat = await lstat(directory)
+    if (stat.isSymbolicLink()) {
+      await rm(directory, { force: true })
+      return
+    }
+    if (!stat.isDirectory()) throw new Error('Invalid history files directory')
     for (const name of await readdir(directory)) {
       if (!owners.has(name)) await rm(path.join(directory, name), { recursive: true, force: true })
     }

@@ -623,6 +623,19 @@ export function setupAgentIPC(): void {
                 journal.clearBackups(owners.backups),
                 images.clear(owners.images),
               ])
+              for (const [kind, outcome] of [
+                ['backups', backups],
+                ['images', artifacts],
+              ] as const) {
+                if (outcome.status === 'rejected') {
+                  // Filesystem error messages can contain private paths.
+                  console.warn(
+                    'Agent history cleanup failed',
+                    kind,
+                    (outcome.reason as NodeJS.ErrnoException | null)?.code ?? 'UNKNOWN',
+                  )
+                }
+              }
               if (backups.status === 'fulfilled' && artifacts.status === 'fulfilled')
                 store.finishHistoryCleanup()
             }

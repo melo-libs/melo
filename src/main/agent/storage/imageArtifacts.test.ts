@@ -37,8 +37,9 @@ it('keeps generated images outside the workspace, survives restart, and clears o
   expect(await reopened.read(`melo-image:${id}/100%25.png`)).toBe(
     'data:image/png;base64,cGVyY2VudA==',
   )
-  await reopened.clear()
-  expect(await reopened.size()).toBe(0)
+  const [before, , after] = await Promise.all([reopened.size(), reopened.clear(), reopened.size()])
+  expect(before).toBe(Buffer.byteLength('imageliteralspacepercent'))
+  expect(after).toBe(0)
   await expect(reopened.read(`melo-image:${id}/图片.png`)).rejects.toThrow()
   expect(await readFile(path.join(workspace, 'saved.png'), 'utf8')).toBe('saved')
   expect(await readFile(path.join(directory, 'conversations.db'), 'utf8')).toBe('history')
@@ -53,7 +54,7 @@ it('refuses escaping IDs and symlinked image directories without touching their 
   await expect(images.prepare(id)).rejects.toThrow('Invalid image directory')
   await expect(images.size()).rejects.toThrow('Invalid image directory')
   await expect(images.prepare('../external')).rejects.toThrow('Invalid conversation')
-  await images.clear()
+  await images.clear(new Set([id]))
   expect(await readdir(external)).toEqual(['keep.png'])
   await images.prepare(id)
   await rm(path.join(directory, 'artifacts', id), { recursive: true })
