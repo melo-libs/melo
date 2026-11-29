@@ -471,6 +471,24 @@
   text-overflow: ellipsis;
 }
 
+.tree-create-actions {
+  display: inline-flex;
+  flex: none;
+  opacity: 0;
+  pointer-events: none;
+
+  .sb-icon-btn {
+    width: 20px;
+    height: 20px;
+    color: var(--ink-2);
+  }
+}
+.tree-row:hover > .tree-create-actions,
+.tree-row:focus-within > .tree-create-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .tree-star {
   display: inline-flex;
   color: oklch(0.7 0.13 70);
