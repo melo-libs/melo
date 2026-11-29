@@ -45,6 +45,7 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
   const [tree, setTree] = useAtom(workspaceTreeAtom)
   const [, setActiveId] = useAtom(activeNoteAtom)
   const [, setSelectedId] = useAtom(treeSelectionAtom)
+  const moving = useAtomValue(movingAtom)
   const closeTab = useSetAtom(closeTabAtom)
   const [propsNode, setPropsNode] = useState<FileNode | null>(null)
   const [moveRequest, setMoveRequest] = useState<{ workspace: string; nodes: FileNode[] } | null>(
@@ -291,6 +292,7 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
 
   return {
     onAction,
+    moving,
     openMovePicker,
     moveNodes,
     commitRename,

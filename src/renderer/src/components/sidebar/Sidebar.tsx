@@ -306,10 +306,24 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     doNewFolder()
   }, [creatingFolder]) // eslint-disable-line
 
+  const selectedFiles = useMemo(() => {
+    if (!selection.anchor || !selection.ids.size) return []
+    return visibleFiles(tree, expanded, treeSort).filter((file) => selection.ids.has(file.id))
+  }, [tree, expanded, treeSort, selection])
+  useEffect(() => {
+    // A watcher refresh can remove files from a selection. Let an in-flight
+    // move remap the paths first, before pruning anything still missing.
+    if (fileActions.moving || !selection.anchor || selectedFiles.length === selection.ids.size)
+      return
+    const ids = new Set(selectedFiles.map((file) => file.id))
+    setSelection({
+      ids,
+      anchor: ids.has(selection.anchor) ? selection.anchor : (selectedFiles[0]?.id ?? null),
+    })
+  }, [fileActions.moving, selection, selectedFiles, setSelection])
+
   const moveSources = (node: FileNode) =>
-    selection.ids.size > 1 && selection.ids.has(node.id)
-      ? visibleFiles(tree, expanded, treeSort).filter((file) => selection.ids.has(file.id))
-      : [node]
+    selection.ids.size > 1 && selection.ids.has(node.id) ? selectedFiles : [node]
 
   const onTreeAction = (action: ContextAction, node: FileNode) => {
     if (action === 'move-picker') fileActions.openMovePicker(moveSources(node))
