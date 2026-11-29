@@ -421,13 +421,36 @@ export function getFrontmatter(id: string): string {
 const preparedFiles = new Map<string, boolean>()
 
 export function isDocumentPrepared(id: string): boolean {
-  return preparedFiles.has(id)
+  for (const path of preparedFiles.keys()) {
+    if (id === path || id.startsWith(path + '/') || id.startsWith(path + '\\')) return true
+  }
+  return false
 }
 
-function releasePrepared(id: string): void {
+export function releasePrepared(id: string): void {
   const editable = preparedFiles.get(id)
   preparedFiles.delete(id)
-  if (editable !== undefined && id === displayedId) activeEditor?.setEditable(editable, false)
+  if (editable === undefined || !displayedId || isDocumentPrepared(displayedId)) return
+  if (id === displayedId) activeEditor?.setEditable(editable, false)
+  else if (displayedId.startsWith(id + '/') || displayedId.startsWith(id + '\\')) {
+    // This tab opened after its parent directory was prepared.
+    activeEditor?.setEditable(true, false)
+  }
+}
+
+export async function prepareFileOperation(id: string, signal?: AbortSignal): Promise<void> {
+  const tagEditor = sessions.get(id)?.tagEditor
+  if (tagEditor && !(await tagEditor.settled())) throw new Error('Could not save the open document')
+  if (isDocumentPrepared(id)) throw new Error('A file operation is already pending')
+  preparedFiles.set(id, id === displayedId ? (activeEditor?.isEditable ?? false) : true)
+  if (id === displayedId) activeEditor?.setEditable(false, false)
+  try {
+    if (!(await flush(id))) throw new Error('Could not save the open document')
+    signal?.throwIfAborted()
+  } catch (error) {
+    releasePrepared(id)
+    throw error
+  }
 }
 
 /** Agent edits enter the same owner as typing and auto-save. The last check
@@ -474,21 +497,10 @@ async function handleSessionDocument(
     return { id: request.id, handled: true }
   }
   if (request.action === 'prepare-file-operation') {
-    if (s?.tagEditor && !(await s.tagEditor.settled()))
-      throw new Error('Could not save the open document')
-    if (preparedFiles.has(id)) throw new Error('A file operation is already pending')
-    preparedFiles.set(id, id === displayedId ? (activeEditor?.isEditable ?? false) : true)
-    if (id === displayedId) activeEditor?.setEditable(false, false)
-    try {
-      if (!(await flush(id))) throw new Error('Could not save the open document')
-      signal?.throwIfAborted()
-      return { id: request.id, handled: true }
-    } catch (error) {
-      releasePrepared(id)
-      throw error
-    }
+    await prepareFileOperation(id, signal)
+    return { id: request.id, handled: true }
   }
-  if (preparedFiles.has(id)) throw new Error('A file operation is pending')
+  if (isDocumentPrepared(id)) throw new Error('A file operation is pending')
   if (!s && request.action === 'read') return { id: request.id, handled: false }
   if (!s) {
     if (!(await activateSession(id))) throw new Error('Could not load the document')
@@ -517,7 +529,7 @@ async function handleSessionDocument(
   if (content.length > maxContentLength) throw new Error('Document exceeds the 1 MB limit')
   const revision = await agentRevision(content)
   signal?.throwIfAborted()
-  if (s.closed || raw() !== content || preparedFiles.has(id))
+  if (s.closed || raw() !== content || isDocumentPrepared(id))
     throw new Error('Document changed; read it again')
   if (request.action === 'read')
     return { id: request.id, handled: true, snapshot: { content, revision } }
@@ -529,7 +541,7 @@ async function handleSessionDocument(
   if (
     s.closed ||
     raw() !== content ||
-    preparedFiles.has(id) ||
+    isDocumentPrepared(id) ||
     request.expectedRevision !== revision ||
     disk.data.content !== s.savedFrontmatter + s.baseline
   )

@@ -140,7 +140,6 @@ export const TreeNode = ({
             'tree-row',
             isActive && 'active',
             isSelected && 'selected',
-            isSelected && selectedIds.size > 1 && 'multi-selected',
             isInbox && 'inbox-row',
             recent && 'recent',
             isRenaming && 'renaming',
@@ -153,7 +152,6 @@ export const TreeNode = ({
           onClick={(event) => {
             if (isRenaming) return
             if (isFolder) {
-              onSelectRow(node.id)
               onToggle(node.id)
             } else {
               onSelectFile(node.id, event)

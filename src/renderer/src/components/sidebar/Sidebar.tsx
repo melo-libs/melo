@@ -40,6 +40,7 @@ import { FileTypeIcon } from '../FileTypeIcon'
 import { ancestorChain, findNode, sortNodes, type TreeSortRule } from './treeOps'
 import type { ContextAction } from './FileContextMenu'
 import type { FileNode } from './types'
+import { cn } from '../../lib/cn'
 import { safeName } from '../../lib/safeName'
 import { selectFiles, visibleFiles } from './treeSelection'
 import { useFileActions } from './useFileActions'
@@ -95,7 +96,10 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     })
   }, [tree])
 
-  const onToggle = (id: string) => setExpanded((e) => ({ ...e, [id]: !e[id] }))
+  const onToggle = (id: string) => {
+    selectFolder(id)
+    setExpanded((e) => ({ ...e, [id]: !e[id] }))
+  }
   useEffect(() => {
     if (!directoryToReveal) return
     const chain = ancestorChain(tree, directoryToReveal.path)
@@ -533,7 +537,11 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
       </div>
 
       <div
-        className={'sb-tree' + (dropId === workspacePath ? ' drop-root' : '')}
+        className={cn(
+          'sb-tree',
+          selection.anchor && 'file-selection',
+          dropId === workspacePath && 'drop-root',
+        )}
         // The workspace top level has no row of its own — the tree's blank
         // area is its drop target (row handlers stop propagation, so only
         // drops outside folder rows land here).
@@ -578,11 +586,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
           <TreeNode
             key={node.id}
             node={node}
-            activeId={
-              activeSmartId || selection.ids.size > 1 || (selection.anchor && !selection.ids.size)
-                ? null
-                : activeTabId
-            }
+            activeId={activeSmartId || selection.anchor ? null : activeTabId}
             selectedIds={activeSmartId ? emptySelection : selection.ids}
             expanded={expanded}
             recentIds={[]}
@@ -592,12 +596,15 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
             inlineCreate={inlineCreate}
             onInlineCreateCommit={commitInlineCreate}
             draggingId={draggingId}
-            onDragNode={setDraggingId}
+            onDragNode={(id) => {
+              if (id && !selection.ids.has(id)) setSelectedId(id)
+              setDraggingId(id)
+            }}
             dropId={dropId}
             onDropHint={setDropId}
             onMoveNode={onMoveNode}
             onSelectFile={onSelectFile}
-            onSelectRow={selectFolder}
+            onSelectRow={setSelectedId}
             onToggle={onToggle}
             onAction={onTreeAction}
           />

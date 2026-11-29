@@ -30,7 +30,8 @@ export function selectFiles(
   range: boolean,
 ): TreeSelection {
   if (range) {
-    const anchorIndex = files.findIndex((file) => file.id === selection.anchor)
+    const anchor = selection.anchor ?? selection.ids.values().next().value
+    const anchorIndex = files.findIndex((file) => file.id === anchor)
     const index = files.findIndex((file) => file.id === id)
     const start = anchorIndex < 0 ? index : anchorIndex
     return {

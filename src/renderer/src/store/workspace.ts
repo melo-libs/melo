@@ -28,7 +28,7 @@ export const treeSelectionAtom = atom(
     const current = get(treeSelectionAtom)
     const id = typeof update === 'function' ? update(current) : update
     if (typeof update === 'function' && id === current) return
-    set(treeRowsAtom, { ids: new Set(id ? [id] : []), anchor: id })
+    set(treeRowsAtom, { ids: new Set(id ? [id] : []), anchor: null })
   },
 )
 
