@@ -74,6 +74,7 @@ import {
   removeWorkspace,
   renameWorkspace,
 } from '../api/workspaces'
+import { getSystemErrorMap } from 'node:util'
 import path from 'path'
 import fs from 'fs-extra'
 import { LAST_DIRECTORY_KEY, preferences } from '../preferences'
@@ -537,9 +538,12 @@ export const ipcHandlers: { [K in IpcChannels]?: IpcHandler<K> } = {
       event.sender.send(IpcChannels.FileMoved, { oldPath: sourcePath, newPath })
       return { success: true, data: { newPath } }
     } catch (error) {
+      // System error messages include absolute paths. The dialog already names each file.
+      const errno = (error as NodeJS.ErrnoException)?.errno
+      const reason = typeof errno === 'number' ? getSystemErrorMap().get(errno)?.[1] : undefined
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to move file',
+        error: reason ?? (error instanceof Error ? error.message : 'Failed to move file'),
       }
     }
   },

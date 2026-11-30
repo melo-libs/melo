@@ -36,13 +36,13 @@ const searchable = (value: string): string => value.normalize('NFKC').toLocaleLo
 
 export const searchMoveFolders = (
   folders: FlatFolder[],
-  source: FileNode,
+  sources: FileNode[],
   query: string,
 ): FlatFolder[] => {
   const terms = searchable(query).split(/\s+/).filter(Boolean)
   if (terms.length === 0) return []
   return folders
-    .filter((folder) => canMoveToFolder(source, folder.id))
+    .filter((folder) => sources.some((source) => canMoveToFolder(source, folder.id)))
     .filter((folder) => {
       const haystack = searchable(`${folder.name} ${folder.path}`)
       return terms.every((term) => haystack.includes(term))

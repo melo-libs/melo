@@ -18,7 +18,7 @@ const VIEWPORT_HEIGHT = 216
 const OVERSCAN = 4
 
 interface MoveDestinationDialogProps {
-  source: FileNode
+  sources: FileNode[]
   folders: FlatFolder[]
   workspaceId: string
   onClose: () => void
@@ -31,7 +31,7 @@ const parentDisplayPath = (folder: FlatFolder, workspaceLabel: string): string =
 }
 
 export const MoveDestinationDialog = ({
-  source,
+  sources,
   folders,
   workspaceId,
   onClose,
@@ -41,24 +41,29 @@ export const MoveDestinationDialog = ({
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const folderById = useMemo(() => new Map(folders.map((folder) => [folder.id, folder])), [folders])
-  const sourceParent = parentFolderId(source.id)
-  const initialFolder = folderById.has(sourceParent) ? sourceParent : workspaceId
+  const sourceParent = parentFolderId(sources[0].id)
+  const initialFolder =
+    sources.every((source) => parentFolderId(source.id) === sourceParent) &&
+    folderById.has(sourceParent)
+      ? sourceParent
+      : workspaceId
   const [currentId, setCurrentId] = useState(initialFolder)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(-1)
   const [scrollTop, setScrollTop] = useState(0)
 
   const browsableFolders = useMemo(
-    () => folders.filter((folder) => canBrowseMoveFolder(source, folder.id)),
-    [folders, source],
+    () =>
+      folders.filter((folder) => sources.every((source) => canBrowseMoveFolder(source, folder.id))),
+    [folders, sources],
   )
   const childFolders = useMemo(
     () => browsableFolders.filter((folder) => parentFolderId(folder.id) === currentId),
     [browsableFolders, currentId],
   )
   const searchResults = useMemo(
-    () => searchMoveFolders(folders, source, query),
-    [folders, source, query],
+    () => searchMoveFolders(folders, sources, query),
+    [folders, sources, query],
   )
   const searching = query.trim().length > 0
   const items = searching ? searchResults : childFolders
@@ -70,8 +75,10 @@ export const MoveDestinationDialog = ({
     [currentId, workspaceId, folderById],
   )
   const canConfirm =
-    (!searching || selectedSearchResult !== undefined) && canMoveToFolder(source, destinationId)
-  const isCurrentFolder = !searching && !canMoveToFolder(source, currentId)
+    (!searching || selectedSearchResult !== undefined) &&
+    sources.some((source) => canMoveToFolder(source, destinationId))
+  const isCurrentFolder =
+    !searching && !sources.some((source) => canMoveToFolder(source, currentId))
 
   useEffect(() => {
     setActiveIndex(query.trim() ? 0 : -1)
@@ -125,7 +132,11 @@ export const MoveDestinationDialog = ({
           <header className="move-dialog-head">
             <div className="move-dialog-heading">
               <Dialog.Title>{t('moveDialog.title')}</Dialog.Title>
-              <Dialog.Description title={source.name}>{source.name}</Dialog.Description>
+              <Dialog.Description>
+                {sources.length === 1
+                  ? sources[0].name
+                  : t('moveDialog.fileCount', { count: sources.length })}
+              </Dialog.Description>
             </div>
             <Dialog.Close className="move-dialog-close" aria-label={t('moveDialog.close')}>
               <Icon name="x" size={14} />

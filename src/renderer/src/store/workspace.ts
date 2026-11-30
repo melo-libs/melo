@@ -1,4 +1,5 @@
 import { atom } from 'jotai'
+import type { TreeSelection } from '../components/sidebar/treeSelection'
 import type { FileNode } from '../components/sidebar/types'
 
 /* ============================================================
@@ -15,9 +16,21 @@ export const workspaceTreeAtom = atom<FileNode[]>([])
  *  the editor. null = nothing selected. */
 export const activeNoteAtom = atom<string | null>(null)
 
-/** Selected tree row (file or folder).  Clicking a file sets both this and
- *  activeNoteAtom; clicking a folder only sets this. */
-export const treeSelectionAtom = atom<string | null>(null)
+export const treeRowsAtom = atom<TreeSelection>({ ids: new Set<string>(), anchor: null })
+
+/** Single-target commands and navigation operate on exactly one row. */
+export const treeSelectionAtom = atom(
+  (get) => {
+    const { ids } = get(treeRowsAtom)
+    return ids.size === 1 ? (ids.values().next().value ?? null) : null
+  },
+  (get, set, update: string | null | ((id: string | null) => string | null)) => {
+    const current = get(treeSelectionAtom)
+    const id = typeof update === 'function' ? update(current) : update
+    if (typeof update === 'function' && id === current) return
+    set(treeRowsAtom, { ids: new Set(id ? [id] : []), anchor: null })
+  },
+)
 
 /** Explicit navigation requests must also reveal a folder already selected. */
 export const revealDirectoryAtom = atom<{ path: string } | null>(null)

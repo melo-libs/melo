@@ -28,11 +28,17 @@ const Item = ({ icon, label, kbd, danger, onSelect }: ItemProps) => (
 export interface FileContextMenuProps {
   node: FileNode
   onAction: (action: ContextAction, node: FileNode) => void
+  selectionCount?: number
   children: ReactNode
 }
 
 /** Shared right-click menu for workspace files and Smart Folder results. */
-export const FileContextMenu = ({ node, onAction, children }: FileContextMenuProps) => {
+export const FileContextMenu = ({
+  node,
+  onAction,
+  children,
+  selectionCount = 1,
+}: FileContextMenuProps) => {
   const { t } = useTranslation()
   const isFolder = node.kind === 'folder'
   const isClip = !!node.source?.url
@@ -65,64 +71,74 @@ export const FileContextMenu = ({ node, onAction, children }: FileContextMenuPro
             // inline rename input that an item may have just opened.
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
-            {isFolder && (
+            {selectionCount > 1 ? (
+              <Item
+                icon="folderArrow"
+                label={t('ctx.moveFilesTo', { count: selectionCount })}
+                onSelect={act('move-picker')}
+              />
+            ) : (
               <>
+                {isFolder && (
+                  <>
+                    <Item
+                      icon="plus"
+                      label={t('ctx.newNoteHere')}
+                      kbd="⌘N"
+                      onSelect={act('new-note-in')}
+                    />
+                    <Item
+                      icon="folder"
+                      label={t('ctx.newFolderHere')}
+                      onSelect={act('new-folder-in')}
+                    />
+                    <ContextMenu.Item
+                      className="ctx-item"
+                      disabled={!clipboardHasFiles}
+                      onSelect={act('paste')}
+                    >
+                      <span className="ctx-ic">
+                        <Icon name="paperclip" size={14} />
+                      </span>
+                      <span className="ctx-lbl">{t('ctx.pasteFiles')}</span>
+                      <span className="ctx-kbd">⌘V</span>
+                    </ContextMenu.Item>
+                    <ContextMenu.Separator className="ctx-sep" />
+                  </>
+                )}
+
+                <Item icon="pencil" label={t('ctx.rename')} kbd="F2" onSelect={act('rename')} />
                 <Item
-                  icon="plus"
-                  label={t('ctx.newNoteHere')}
-                  kbd="⌘N"
-                  onSelect={act('new-note-in')}
+                  icon="duplicate"
+                  label={t('ctx.duplicate')}
+                  kbd="⌘D"
+                  onSelect={act('duplicate')}
                 />
-                <Item
-                  icon="folder"
-                  label={t('ctx.newFolderHere')}
-                  onSelect={act('new-folder-in')}
-                />
-                <ContextMenu.Item
-                  className="ctx-item"
-                  disabled={!clipboardHasFiles}
-                  onSelect={act('paste')}
-                >
-                  <span className="ctx-ic">
-                    <Icon name="paperclip" size={14} />
-                  </span>
-                  <span className="ctx-lbl">{t('ctx.pasteFiles')}</span>
-                  <span className="ctx-kbd">⌘V</span>
-                </ContextMenu.Item>
+
+                <Item icon="folderArrow" label={t('ctx.moveTo')} onSelect={act('move-picker')} />
+
                 <ContextMenu.Separator className="ctx-sep" />
+
+                <Item icon="link" label={t('ctx.copyLink')} kbd="⌘L" onSelect={act('copy-link')} />
+                <Item icon="copy" label={t('ctx.copyPath')} onSelect={act('copy-path')} />
+                <Item icon="folderOpen" label={t('ctx.revealInFinder')} onSelect={act('reveal')} />
+                <ContextMenu.Separator className="ctx-sep" />
+
+                <Item icon="info" label={t('ctx.properties')} kbd="⌘I" onSelect={act('info')} />
+                {isClip && (
+                  <Item icon="globe" label={t('ctx.openSourceUrl')} onSelect={act('open-source')} />
+                )}
+                <ContextMenu.Separator className="ctx-sep" />
+
+                <Item
+                  icon="trash"
+                  label={t('ctx.moveToTrash')}
+                  kbd="⌫"
+                  danger
+                  onSelect={act('delete')}
+                />
               </>
             )}
-
-            <Item icon="pencil" label={t('ctx.rename')} kbd="F2" onSelect={act('rename')} />
-            <Item
-              icon="duplicate"
-              label={t('ctx.duplicate')}
-              kbd="⌘D"
-              onSelect={act('duplicate')}
-            />
-
-            <Item icon="folderArrow" label={t('ctx.moveTo')} onSelect={act('move-picker')} />
-
-            <ContextMenu.Separator className="ctx-sep" />
-
-            <Item icon="link" label={t('ctx.copyLink')} kbd="⌘L" onSelect={act('copy-link')} />
-            <Item icon="copy" label={t('ctx.copyPath')} onSelect={act('copy-path')} />
-            <Item icon="folderOpen" label={t('ctx.revealInFinder')} onSelect={act('reveal')} />
-            <ContextMenu.Separator className="ctx-sep" />
-
-            <Item icon="info" label={t('ctx.properties')} kbd="⌘I" onSelect={act('info')} />
-            {isClip && (
-              <Item icon="globe" label={t('ctx.openSourceUrl')} onSelect={act('open-source')} />
-            )}
-            <ContextMenu.Separator className="ctx-sep" />
-
-            <Item
-              icon="trash"
-              label={t('ctx.moveToTrash')}
-              kbd="⌫"
-              danger
-              onSelect={act('delete')}
-            />
           </ContextMenu.Content>
         </ContextMenu.Portal>
       )}

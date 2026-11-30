@@ -377,7 +377,7 @@ export interface IpcChannelDefinitions {
   }
   [IpcChannels.InvokeShowMessageBox]: {
     args: {
-      type: 'warning' | 'question'
+      type: 'warning' | 'question' | 'info'
       title: string
       message: string
       detail?: string

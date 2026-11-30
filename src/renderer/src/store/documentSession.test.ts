@@ -8,6 +8,9 @@ import {
   attachEditor,
   closeSession,
   handleAgentDocument,
+  isDocumentPrepared,
+  prepareFileOperation,
+  releasePrepared,
   noteEdited,
   registerReloadApplier,
   setDisplayedSession,
@@ -130,6 +133,23 @@ it('finds the existing session for an alias instead of creating another writer',
     }),
   ).rejects.toThrow('changed')
   await closeSession('/notes/alias.md', { discard: true })
+})
+
+it('keeps a tab opened during a directory move read-only until the operation releases it', async () => {
+  const setEditable = vi.fn()
+  attachEditor({ setEditable } as unknown as Editor)
+  const folder = '/notes/drafts'
+  await prepareFileOperation(folder)
+  try {
+    expect(isDocumentPrepared(folder + '/new.md')).toBe(true)
+    expect(isDocumentPrepared('/notes/drafts-old/new.md')).toBe(false)
+    setDisplayedSession(folder + '/new.md')
+    await expect(prepareFileOperation(folder + '/new.md')).rejects.toThrow('already pending')
+  } finally {
+    releasePrepared(folder)
+  }
+  expect(isDocumentPrepared(folder + '/new.md')).toBe(false)
+  expect(setEditable).toHaveBeenCalledWith(true, false)
 })
 
 it('keeps viewer tabs on an aborted move and removes them only after success', async () => {
