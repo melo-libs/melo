@@ -122,6 +122,37 @@ it('renders cited workspace documents as file actions instead of external URLs',
   expect(html).not.toContain('href="https://Travel')
 })
 
+it('renders each moved PDF as a clickable file action, including filenames with spaces', () => {
+  const names = [
+    'Project Notes（讨论稿）_01.pdf',
+    'Project Notes (v2) 摘要.pdf',
+    '会议记录-终稿.pdf',
+  ]
+  const html = renderToStaticMarkup(
+    createElement(AgentMessage, {
+      content: names.map((name) => `- [${name}](资料/${name})`).join('\n'),
+      role: 'assistant',
+      complete: true,
+      onOpenFile: () => {},
+    }),
+  )
+  expect(html.match(/class="agent-inline-file"/g)).toHaveLength(3)
+  for (const name of names) expect(html).toContain(`>${name}</button>`)
+  expect(html).not.toContain('](资料/')
+  const image = renderToStaticMarkup(
+    createElement(AgentMessage, {
+      content: '![图](资料/My image (PA).png)',
+      role: 'assistant',
+      complete: true,
+      workspaceRoot: '/notes',
+    }),
+  )
+  expect(image).toContain('agent.loadingImage')
+  expect(render('![图](https://example.com/image.png)')).toContain(
+    '<img src="https://example.com/image.png"',
+  )
+})
+
 it('does not turn the conversation’s current document into a repeated message attachment', () => {
   const html = renderToStaticMarkup(
     createElement(AgentMessage, {
