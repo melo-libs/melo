@@ -19,7 +19,7 @@
 }
 
 .doc-outline-trigger {
-  --mark-step: 11px;
+  --mark-step: 10px;
   grid-area: 1 / 1;
   pointer-events: auto;
   width: 40px;
@@ -38,7 +38,7 @@
     box-shadow 160ms var(--ease);
   span {
     display: block;
-    width: 8px;
+    width: 4px;
     height: 2px;
     border-radius: 2px;
     // Keep the collapsed rail quiet beside the document text.
@@ -49,20 +49,20 @@
       opacity 200ms var(--ease),
       background 200ms var(--ease);
     &[data-level='1'] {
-      width: 16px;
+      width: 12px;
     }
     &[data-level='2'] {
-      width: 12px;
+      width: 8px;
     }
     &[data-active] {
-      width: 12px;
+      width: 6px;
       background: var(--ink-2);
       opacity: 0.65;
       &[data-level='1'] {
-        width: 20px;
+        width: 14px;
       }
       &[data-level='2'] {
-        width: 16px;
+        width: 10px;
       }
     }
   }
@@ -77,7 +77,7 @@
   }
 }
 .doc-outline[data-dense] .doc-outline-trigger {
-  --mark-step: 7px;
+  --mark-step: 6px;
 }
 
 .doc-outline-card {
