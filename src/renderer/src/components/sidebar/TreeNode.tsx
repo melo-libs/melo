@@ -195,6 +195,31 @@ export const TreeNode = ({
             </span>
           )}
 
+          {isFolder && !isRenaming && (
+            <span className="tree-create-actions">
+              {(['folder', 'note'] as const).map((kind) => {
+                const label = i18n.t(kind === 'note' ? 'ctx.newNoteHere' : 'ctx.newFolderHere')
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    className="sb-icon-btn"
+                    title={label}
+                    aria-label={i18n.t(
+                      kind === 'note' ? 'sidebar.newNoteInFolder' : 'sidebar.newFolderInFolder',
+                      { folder: node.name },
+                    )}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      onAction(kind === 'note' ? 'new-note-in' : 'new-folder-in', node)
+                    }}
+                  >
+                    <Icon name={kind === 'note' ? 'plus' : 'folderPlus'} size={13} />
+                  </button>
+                )
+              })}
+            </span>
+          )}
           {isInbox && <span className="sb-count">{node.children?.length ?? 0}</span>}
         </div>
       </FileContextMenu>
