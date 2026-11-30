@@ -23,6 +23,10 @@ describe('workspace file selection', () => {
     expect([...selectFiles(group, files, 'a', false).ids]).toEqual(['d'])
   })
 
+  it('releases the range anchor when the last selected file is deselected', () => {
+    expect(selectFiles(single, files, 'c', false)).toEqual({ ids: new Set(), anchor: null })
+  })
+
   it('visits only expanded folders in displayed sort order', () => {
     const folder: FileNode = { id: 'dir', name: 'dir', kind: 'folder', children: files, open: true }
     expect(visibleFiles([file('z'), folder], {}, 'name-desc').map((f) => f.id)).toEqual([

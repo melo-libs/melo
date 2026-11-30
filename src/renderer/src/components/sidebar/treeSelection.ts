@@ -44,5 +44,5 @@ export function selectFiles(
   const ids = new Set(files.filter((file) => selection.ids.has(file.id)).map((file) => file.id))
   if (ids.has(id)) ids.delete(id)
   else ids.add(id)
-  return { ids, anchor: id }
+  return { ids, anchor: ids.size ? id : null }
 }

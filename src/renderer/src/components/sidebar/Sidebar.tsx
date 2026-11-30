@@ -97,7 +97,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
   }, [tree])
 
   const onToggle = (id: string) => {
-    selectFolder(id)
+    if (!selection.anchor) selectFolder(id)
     setExpanded((e) => ({ ...e, [id]: !e[id] }))
   }
   useEffect(() => {

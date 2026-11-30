@@ -173,7 +173,7 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
           const name = newPath.split(/[\\/]/).pop()
           if (name && name !== node.name) renamed.push(node.name + ' → ' + name)
         } catch (error) {
-          failed.push(node.id + ' — ' + (error instanceof Error ? error.message : String(error)))
+          failed.push(node.name + ' — ' + (error instanceof Error ? error.message : String(error)))
         }
       }
       if (appStore.get(workspacePathAtom) !== workspacePath) return
