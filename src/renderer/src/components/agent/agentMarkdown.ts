@@ -5,7 +5,61 @@ import { Highlight } from '@tiptap/extension-highlight'
 import { Image } from '@tiptap/extension-image'
 import { Table, TableRow, TableCell, TableHeader } from '@tiptap/extension-table'
 import { TaskList, TaskItem } from '@tiptap/extension-list'
-import { Marked, type marked } from 'marked'
+import { Lexer, Marked, Tokenizer, type marked } from 'marked'
+import { agentFilePath } from './agentFiles'
+
+const standardLinkTokenizer = new Tokenizer()
+standardLinkTokenizer.lexer = new Lexer({ tokenizer: standardLinkTokenizer })
+
+// Models often emit literal filenames as link destinations. Repair only local
+// file citations; standard links, titles and external URLs keep Markdown rules.
+const ChatFileLink = Extension.create({
+  name: 'chatFileLink',
+  markdownTokenizer: {
+    name: 'chatFileLink',
+    level: 'inline',
+    start: (source) => (source.includes('](') ? source.search(/!?\[/) : -1),
+    tokenize(source, _, helpers) {
+      const image = source.startsWith('![')
+      const labelStart = image ? 2 : 1
+      if (!image && !source.startsWith('[')) return
+      if (!source.includes('](')) return
+      if (standardLinkTokenizer.link(source)) return
+      let depth = 1
+      let index = labelStart
+      for (; index < source.length; index++) {
+        const char = source[index]
+        if (char === '\n' || char === '\r') return
+        if (char === '\\') index++
+        else if (char === '[') depth++
+        else if (char === ']' && --depth === 0) break
+      }
+      if (depth || source[index + 1] !== '(') return
+      const label = source.slice(labelStart, index)
+      const destinationStart = index + 2
+      depth = 1
+      for (index = destinationStart; index < source.length; index++) {
+        const char = source[index]
+        if (char === '\n' || char === '\r') return
+        if (char === '\\') index++
+        else if (char === '(') depth++
+        else if (char === ')' && --depth === 0) break
+      }
+      if (depth) return
+      const destination = source.slice(destinationStart, index).replace(/^[ \t]+|[ \t]+$/g, '')
+      if (!/\s/u.test(destination)) return
+      const path = agentFilePath(destination.replace(/\\([\\()[\]])/g, '$1'))
+      if (!path || !/\.[\p{L}\p{N}]{1,16}$/u.test(path)) return
+      return {
+        type: image ? 'image' : 'link',
+        raw: source.slice(0, index + 1),
+        href: path.split('/').map(encodeURIComponent).join('/'),
+        text: label,
+        tokens: helpers.inlineTokens(label),
+      }
+    },
+  },
+})
 
 // Model prose often closes bold after punctuation or a stray space. Keep this
 // tolerance in chat; document parsing and escaped/code examples stay unchanged.
@@ -68,7 +122,7 @@ const extensions = [
 // Separate instances prevent chat tolerance/options from changing the document editor.
 export const agentMarkdown = new MarkdownManager({
   marked: new Marked() as unknown as typeof marked,
-  extensions: [...extensions, ChatStrong],
+  extensions: [...extensions, ChatStrong, ChatFileLink],
 })
 export const userMarkdown = new MarkdownManager({
   marked: new Marked() as unknown as typeof marked,
