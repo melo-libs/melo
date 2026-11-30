@@ -141,6 +141,7 @@ export const MoveDestinationDialog = ({
               aria-label={t('moveDialog.searchPlaceholder')}
               onChange={(event) => setQuery(event.target.value)}
               onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return
                 if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && canConfirm) {
                   event.preventDefault()
                   onMove(destinationId)

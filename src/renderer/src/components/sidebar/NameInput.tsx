@@ -61,6 +61,7 @@ export const NameInput = ({
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation()
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (e.key === 'Enter') commit(ref.current?.value.trim() || null)
         else if (e.key === 'Escape') commit(null)
       }}
