@@ -192,7 +192,7 @@ export const TreeNode = ({
 
           {isFolder && !isRenaming && (
             <span className="tree-create-actions">
-              {(['note', 'folder'] as const).map((kind) => {
+              {(['folder', 'note'] as const).map((kind) => {
                 const label = i18n.t(kind === 'note' ? 'ctx.newNoteHere' : 'ctx.newFolderHere')
                 return (
                   <button
@@ -209,7 +209,7 @@ export const TreeNode = ({
                       onAction(kind === 'note' ? 'new-note-in' : 'new-folder-in', node)
                     }}
                   >
-                    <Icon name={kind === 'note' ? 'filePlus' : 'folderPlus'} size={14} />
+                    <Icon name={kind === 'note' ? 'plus' : 'folderPlus'} size={13} />
                   </button>
                 )
               })}

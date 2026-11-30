@@ -404,12 +404,6 @@ const paths: Record<string, JSX.Element> = {
       <circle cx="9" cy="9" r="1.7" />
     </>
   ),
-  filePlus: (
-    <g strokeLinejoin="round" strokeLinecap="round">
-      <path d="M10.5 2.5H4v13h10v-9zM10.5 2.5v4H14" />
-      <path d="M9 8v5M6.5 10.5h5" />
-    </g>
-  ),
   folderPlus: (
     <>
       <path d="M2.5 5.5a2 2 0 0 1 2-2h3l2 2h5a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-7Z" />
