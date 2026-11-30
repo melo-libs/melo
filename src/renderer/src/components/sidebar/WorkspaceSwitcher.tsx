@@ -175,9 +175,10 @@ export const WorkspaceSwitcher = () => {
                       onChange={(ev) => setRenaming({ path: e.path, draft: ev.target.value })}
                       onClick={(ev) => ev.stopPropagation()}
                       onKeyDown={(ev) => {
+                        ev.stopPropagation()
+                        if (ev.nativeEvent.isComposing || ev.keyCode === 229) return
                         if (ev.key === 'Enter') void commitRename()
                         if (ev.key === 'Escape') setRenaming(null)
-                        ev.stopPropagation()
                       }}
                       onBlur={() => void commitRename()}
                     />
