@@ -1402,8 +1402,6 @@ export const en = {
     aboutDescription: 'A personal knowledge workspace built around CODE.',
   },
   updates: {
-    devVersion: 'Development build {{version}}',
-    justChecked: 'Just checked — no new version available.',
     currentReleaseNotes: 'See what’s new in this version',
     readyToRestart: 'Ready to restart',
     backgroundDownload: 'Download in background',
@@ -1413,8 +1411,7 @@ export const en = {
     releaseDate: 'Released {{date}}',
     releaseNotes: 'What’s new',
     noReleaseNotes: 'No release notes were included with this version.',
-    fullReleaseNotes: 'View full release notes',
-    downloaded: 'Melo {{version}} is ready to install.',
+    fullReleaseNotes: 'Release notes',
     downloading: 'Downloading {{version}}…',
     download: 'Download update',
     retry: 'Retry download',

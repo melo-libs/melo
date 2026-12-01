@@ -1349,8 +1349,6 @@ export const zhCN: LocaleDict = {
     aboutDescription: '围绕 CODE 构建的个人知识工作空间。',
   },
   updates: {
-    devVersion: '开发版 {{version}}',
-    justChecked: '刚刚检查过，没有新版本。',
     currentReleaseNotes: '查看这个版本的更新内容',
     readyToRestart: '已准备好，重启后生效',
     backgroundDownload: '后台下载',
@@ -1360,8 +1358,7 @@ export const zhCN: LocaleDict = {
     releaseDate: '发布于 {{date}}',
     releaseNotes: '本次更新',
     noReleaseNotes: '此版本未提供更新说明。',
-    fullReleaseNotes: '查看完整更新日志',
-    downloaded: 'Melo {{version}} 已下载，可以安装了。',
+    fullReleaseNotes: '更新日志',
     downloading: '正在下载 {{version}}…',
     download: '下载更新',
     retry: '重新下载',

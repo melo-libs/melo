@@ -34,6 +34,13 @@ async function inspectLayout(url) {
       { name: 'zh-long-notes', language: 'zh-CN', theme: 'light', long: true, narrow: true },
       { name: 'en-long-notes-dark', language: 'en', theme: 'dark', long: true, narrow: true },
       { name: 'en-unbroken-notes', language: 'en', theme: 'light', unbroken: true, narrow: true },
+      {
+        name: 'en-download-error',
+        language: 'en',
+        theme: 'light',
+        available: true,
+        downloadError: true,
+      },
       { name: 'en-downloading', language: 'en', theme: 'light', downloading: true },
       { name: 'zh-up-to-date', language: 'zh-CN', theme: 'light', check: 'up-to-date' },
       { name: 'en-up-to-date', language: 'en', theme: 'light', check: 'up-to-date' },
@@ -107,17 +114,18 @@ async function inspectLayout(url) {
                   check: fixture.check ?? 'idle',
                   release: fixture.check ? null : release,
                   installation: fixture.installError ? 'error' : 'idle',
-                  download: fixture.installError
-                    ? { status: 'error', version: release.version }
-                    : fixture.downloading
-                      ? {
-                          status: 'downloading',
-                          version: release.version,
-                          percent: 42,
-                          transferred: 34 * 1048576,
-                          total: 86 * 1048576,
-                        }
-                      : { status: 'idle' },
+                  download:
+                    fixture.installError || fixture.downloadError
+                      ? { status: 'error', version: release.version }
+                      : fixture.downloading
+                        ? {
+                            status: 'downloading',
+                            version: release.version,
+                            percent: 42,
+                            transferred: 34 * 1048576,
+                            total: 86 * 1048576,
+                          }
+                        : { status: 'idle' },
                   ready:
                     fixture.check || fixture.downloading || fixture.available
                       ? null
@@ -131,14 +139,19 @@ async function inspectLayout(url) {
       await page.goto(`${url}#updates`)
       await page.locator(scenario.check ? '.updates-window-compact' : '.updates-notes').waitFor()
       await page.evaluate(() => document.fonts.ready)
-      await page.locator('.updates-heading p').filter({ hasText: '2.0.4' }).waitFor()
-      await page
-        .locator('.updates-actions')
-        .evaluate((element) =>
-          Promise.all(
-            element.getAnimations({ subtree: true }).map((animation) => animation.finished),
-          ),
-        )
+      if (scenario.check === 'error' || scenario.check === 'disabled') {
+        await page.locator('.updates-result-detail').filter({ hasText: /\S/ }).waitFor()
+      } else {
+        await page.locator('.updates-heading p').filter({ hasText: '2.0.4' }).waitFor()
+      }
+      await page.locator('.updates-actions').evaluate((element) =>
+        Promise.all(
+          element
+            .getAnimations({ subtree: true })
+            .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+            .map((animation) => animation.finished),
+        ),
+      )
       if (scenario.check) {
         const layout = await page.evaluate(() => ({
           horizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,

@@ -119,18 +119,8 @@ export function UpdatesRoot() {
       }).format(new Date(release.date))
     : null
   const error = failure ? t(`updates.${failure}Failed`) : null
-  const status = ready
-    ? t(
-        state.installation === 'opened'
-          ? 'updates.installerOpened'
-          : ready.install === 'manual'
-            ? 'updates.downloaded'
-            : 'updates.readyToRestart',
-        { version: ready.release.version },
-      )
-    : null
   const resultTitle = checkBusy
-    ? 'Melo'
+    ? t('updates.checking')
     : installFailed
       ? t('updates.installFailedTitle')
       : checkFailed
@@ -138,13 +128,16 @@ export function UpdatesRoot() {
         : upToDate
           ? t('updates.upToDate')
           : 'Melo'
-  const resultDetail = checkBusy
-    ? t('updates.checking')
-    : installFailed
-      ? t('updates.invalidInstaller')
-      : checkFailed
-        ? t('updates.checkFailedDetail')
-        : (error ?? (disabled ? t('updates.disabled') : upToDate ? t('updates.justChecked') : null))
+  const resultDetail = installFailed
+    ? t('updates.invalidInstaller')
+    : checkFailed
+      ? t('updates.checkFailedDetail')
+      : disabled
+        ? t('updates.disabled')
+        : currentVersion &&
+          (upToDate
+            ? `Melo ${currentVersion}`
+            : t('updates.currentVersion', { version: currentVersion }))
   const notesUrl = (version: string) =>
     `https://github.com/melo-libs/melo/releases/tag/v${encodeURIComponent(version)}`
   const openNotes = (event: React.MouseEvent<HTMLAnchorElement>) => {
@@ -184,74 +177,70 @@ export function UpdatesRoot() {
                       dateTime={release.date ?? undefined}
                       aria-label={t('updates.releaseDate', { date })}
                     >
-                      {t('updates.releaseDate', { date })}
+                      {date}
                     </time>
                   </>
                 )}
+                <span aria-hidden="true">·</span>
+                <a
+                  className="updates-notes-link"
+                  href={notesUrl(release.version)}
+                  onClick={openNotes}
+                >
+                  {t('updates.fullReleaseNotes')} <span aria-hidden="true">↗</span>
+                </a>
               </span>
             )}
-            {!release && currentVersion && (
-              <span>
-                {upToDate
-                  ? `Melo ${currentVersion}`
-                  : t(disabled ? 'updates.devVersion' : 'updates.currentVersion', {
-                      version: currentVersion,
-                    })}
+            {!release && (
+              <span className="updates-result">
+                {(checkBusy || failure) && (
+                  <span
+                    aria-hidden="true"
+                    className={cn('updates-indicator', checkBusy ? 'is-checking' : 'is-error')}
+                  />
+                )}
+                <span className="updates-result-detail">{resultDetail}</span>
+                {upToDate && currentVersion && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <a href={notesUrl(currentVersion)} onClick={openNotes}>
+                      {t('updates.currentReleaseNotes')}
+                    </a>
+                  </>
+                )}
               </span>
             )}
           </p>
         </div>
       </header>
 
-      <main
-        className="updates-content"
-        tabIndex={release ? 0 : undefined}
-        aria-label={t(release ? 'updates.releaseNotes' : 'updates.title')}
-      >
-        {ready?.install === 'manual' && (
-          <section className="updates-guide" aria-labelledby="install-guide-heading">
-            <h2 id="install-guide-heading">{t('updates.installGuide')}</h2>
-            <ol>
-              <li>{t('updates.installStepOpen')}</li>
-              <li>{t('updates.installStepReplace')}</li>
-              <li>{t('updates.installStepReopen')}</li>
-            </ol>
-            <p>{t('updates.filesSafe')}</p>
-          </section>
-        )}
-        {release && (
-          <section className="updates-notes" aria-label={t('updates.releaseNotes')}>
+      {release && (
+        <main className="updates-body">
+          {ready?.install === 'manual' && (
+            <section className="updates-guide" aria-labelledby="install-guide-heading">
+              <h2 id="install-guide-heading">{t('updates.installGuide')}</h2>
+              <ol>
+                <li>{t('updates.installStepOpen')}</li>
+                <li>{t('updates.installStepReplace')}</li>
+                <li>{t('updates.installStepReopen')}</li>
+              </ol>
+              <p role={state.installation === 'opened' ? 'status' : undefined}>
+                {t(
+                  state.installation === 'opened' ? 'updates.installerOpened' : 'updates.filesSafe',
+                )}
+              </p>
+            </section>
+          )}
+          <section
+            className="updates-content updates-notes"
+            tabIndex={0}
+            aria-label={t('updates.releaseNotes')}
+          >
             <div className="updates-notes-text">
               <ReleaseNotes notes={release.notes || t('updates.noReleaseNotes')} />
             </div>
           </section>
-        )}
-        {!release && resultDetail && (
-          <div className="updates-result" role={failure && !checkBusy ? 'alert' : 'status'}>
-            <span
-              aria-hidden="true"
-              className={cn(
-                'updates-indicator',
-                checkBusy && 'is-checking',
-                upToDate && 'is-success',
-                failure && !checkBusy && 'is-error',
-              )}
-            />
-            <div>
-              <p className="updates-result-detail">{resultDetail}</p>
-              {upToDate && currentVersion && (
-                <a href={notesUrl(currentVersion)} onClick={openNotes}>
-                  {t('updates.currentReleaseNotes')}
-                </a>
-              )}
-            </div>
-          </div>
-        )}
-      </main>
-      {release && (
-        <a className="updates-notes-link" href={notesUrl(release.version)} onClick={openNotes}>
-          {t('updates.fullReleaseNotes')} ↗
-        </a>
+        </main>
       )}
 
       <footer className="updates-footer">
@@ -267,16 +256,27 @@ export function UpdatesRoot() {
                 <span>{t('updates.downloading', { version: progress.version })}</span>
                 <span>{downloadAmount}</span>
               </p>
-              <progress
-                max={100}
-                value={progress.percent}
+              <div
+                className="updates-track"
+                role="progressbar"
+                aria-valuenow={progress.percent}
                 aria-label={t('updates.downloading', { version: progress.version })}
-              />
+              >
+                <span style={{ width: `${progress.percent}%` }} />
+              </div>
             </div>
+          ) : ready?.install === 'manual' ? (
+            <Button
+              className="updates-text-action"
+              disabled={opening || ignoring}
+              onClick={() => void install(ready.release.version, true)}
+            >
+              {t('updates.showInstaller')}
+            </Button>
           ) : ready ? (
             <p className="updates-status updates-ready" role="status">
               <span className="updates-indicator is-success" aria-hidden="true" />
-              {status}
+              {t('updates.readyToRestart')}
             </p>
           ) : release ? (
             <Button
@@ -353,26 +353,15 @@ export function UpdatesRoot() {
             ) : null}
           </div>
         </div>
-        {(ready?.install === 'manual' || (!ready && state.ready)) && (
+        {!ready && state.ready && (
           <div className="updates-secondary-actions">
-            {ready?.install === 'manual' && (
-              <Button
-                className="updates-text-action"
-                disabled={opening || ignoring}
-                onClick={() => void install(ready.release.version, true)}
-              >
-                {t('updates.showInstaller')}
-              </Button>
-            )}
-            {!ready && state.ready && (
-              <Button
-                className="updates-text-action"
-                disabled={opening || downloading || ignoring}
-                onClick={() => void install(state.ready!.release.version)}
-              >
-                {t('updates.installCached', { version: state.ready.release.version })}
-              </Button>
-            )}
+            <Button
+              className="updates-text-action"
+              disabled={opening || downloading || ignoring}
+              onClick={() => void install(state.ready!.release.version)}
+            >
+              {t('updates.installCached', { version: state.ready.release.version })}
+            </Button>
           </div>
         )}
       </footer>

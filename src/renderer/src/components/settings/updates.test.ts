@@ -124,8 +124,8 @@ describe('the update window and Settings → About', () => {
       expect(doc.body.textContent).toContain('2.0.1')
       expect(doc.querySelectorAll('button')).toHaveLength(1)
       expect(primary().textContent).toBe(language === 'en' ? 'Done' : '好')
-      expect(doc.querySelector('.updates-result-detail')?.textContent).toBe(
-        language === 'en' ? en.updates.justChecked : zhCN.updates.justChecked,
+      expect(doc.querySelector('.updates-result a')?.textContent).toBe(
+        language === 'en' ? en.updates.currentReleaseNotes : zhCN.updates.currentReleaseNotes,
       )
       await act(async () => primary().click())
       expect(invoke).toHaveBeenCalledWith(IpcChannels.InvokeCloseUpdateWindow, undefined)
@@ -138,7 +138,7 @@ describe('the update window and Settings → About', () => {
       complete = resolve
     })
     await mount('en', UpdatesRoot)
-    expect(doc.querySelector('.updates-result-detail')?.textContent).toBe(en.updates.checking)
+    expect(doc.querySelector('h1')?.textContent).toBe(en.updates.checking)
     expect(doc.querySelectorAll('button')).toHaveLength(1)
     await act(async () => complete({ success: true, data: state({ check: 'up-to-date' }) }))
     expect(doc.querySelector('h1')?.textContent).toBe(en.updates.upToDate)
@@ -155,7 +155,7 @@ describe('the update window and Settings → About', () => {
       await act(async () => primary().click())
       expect(invoke).toHaveBeenCalledWith(IpcChannels.InvokeCheckForUpdates, undefined)
       await emit(state({ revision: 2, check: 'checking' }))
-      expect(doc.querySelector('.updates-result-detail')?.textContent).toBe(copy.checking)
+      expect(doc.querySelector('h1')?.textContent).toBe(copy.checking)
       expect(doc.querySelector('.updates-window-compact')).not.toBeNull()
       expect(doc.querySelectorAll('button')).toHaveLength(1)
       await emit(state({ revision: 3, release }))
