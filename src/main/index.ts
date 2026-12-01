@@ -5,6 +5,7 @@ import {
   BrowserWindow,
   BrowserWindowConstructorOptions,
   ipcMain,
+  nativeTheme,
   type IpcMainEvent,
 } from 'electron'
 import { closeIndex } from './api/indexer'
@@ -18,6 +19,7 @@ import { setupIPC } from './ipc'
 import { updateManager } from './updater'
 import { setMainWindow } from './windows'
 import { registerProtocols, stripAppReferer } from './protocols'
+import { getSettings } from './settings'
 import { resolveLanguage } from './language'
 import { launchFilePaths } from './launchFiles'
 import { isTextDocumentPath } from '../shared/fileKinds'
@@ -222,6 +224,7 @@ const initializeApp = () => {
   launchFilePaths(process.argv, process.cwd()).forEach(enqueueFileOpen)
 
   app.whenReady().then(() => {
+    nativeTheme.themeSource = getSettings().theme
     registerProtocols()
     stripAppReferer()
     setupIPC()
