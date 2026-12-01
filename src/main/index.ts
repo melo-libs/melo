@@ -6,6 +6,7 @@ import {
   BrowserWindowConstructorOptions,
   ipcMain,
   type IpcMainEvent,
+  type Rectangle,
 } from 'electron'
 import { closeIndex } from './api/indexer'
 import { join } from 'path'
@@ -23,6 +24,8 @@ import { launchFilePaths } from './launchFiles'
 import { isTextDocumentPath } from '../shared/fileKinds'
 import { classifyDocumentHref } from '../shared/documentLinks'
 import { suspendAgent, resumeAgent } from './ipc/agent'
+import { applyMainWindowMode, loadMainWindowState, trackMainWindowState } from './mainWindowState'
+import { MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH } from './windowBounds'
 
 // stdout/stderr are pipes to whatever launched us (terminal, test driver).
 // If that end dies first, console.* raises EPIPE — without handlers this
@@ -56,13 +59,12 @@ const flushPendingFiles = (window: BrowserWindow): void => {
   }
 }
 
-const getWindowConfig = (): BrowserWindowConstructorOptions => ({
+const getWindowConfig = (bounds: Rectangle): BrowserWindowConstructorOptions => ({
   titleBarStyle: 'hidden',
   trafficLightPosition: { x: 14, y: 17 },
-  width: 1120,
-  height: 860,
-  minWidth: 800,
-  minHeight: 600,
+  ...bounds,
+  minWidth: MAIN_WINDOW_MIN_WIDTH,
+  minHeight: MAIN_WINDOW_MIN_HEIGHT,
   show: false, // 初始不显示
   autoHideMenuBar: true,
   backgroundColor: process.platform === 'darwin' ? '#00000000' : '#ffffff',
@@ -172,7 +174,9 @@ const initializeWindow = (window: BrowserWindow) => {
 const ensureMainWindow = (): BrowserWindow => {
   if (!appState.mainWindow) {
     resumeAgent('window')
-    const window = new BrowserWindow(getWindowConfig())
+    const windowState = loadMainWindowState()
+    const window = new BrowserWindow(getWindowConfig(windowState.bounds))
+    trackMainWindowState(window, windowState)
     appState.mainWindow = window
     setMainWindow(window)
     appState.isWindowReady = false
@@ -182,6 +186,8 @@ const ensureMainWindow = (): BrowserWindow => {
     })
 
     initializeWindow(window)
+    // Registered after initializeWindow so the window is already shown.
+    window.once('ready-to-show', () => applyMainWindowMode(window, windowState))
   }
 
   return appState.mainWindow
