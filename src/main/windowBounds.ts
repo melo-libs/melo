@@ -6,11 +6,14 @@ import type { Rectangle } from 'electron'
 export const MAIN_WINDOW_MIN_WIDTH = 800
 export const MAIN_WINDOW_MIN_HEIGHT = 600
 const DEFAULT_WIDTH = 1280
-const DEFAULT_HEIGHT = 860
+// Width is capped for comfortable line length; height has no such limit, so a
+// taller window just shows more of the document. The cap only keeps very tall
+// screens from producing a narrow strip.
+const MAX_DEFAULT_HEIGHT = 1100
 // Share of the work area a first-launch window may take horizontally.
 const DEFAULT_WIDTH_RATIO = 0.85
-// Breathing room above and below a first-launch window on short screens.
-const VERTICAL_MARGIN = 48
+// Total room left above and below a first-launch window.
+const VERTICAL_MARGIN = 80
 // A restored window must keep this much of its top edge on a screen so the
 // title bar can still be grabbed.
 const VISIBLE_TITLE_WIDTH = 120
@@ -35,12 +38,12 @@ const fitSize = (area: Rectangle, width: number, height: number) => ({
   height: Math.min(Math.max(height, MAIN_WINDOW_MIN_HEIGHT), area.height),
 })
 
-/** First-launch bounds: 1280x860 where it fits, scaled down on smaller screens. */
+/** First-launch bounds: 1280 wide where it fits, and as tall as the screen allows up to 1100. */
 export function defaultWindowBounds(workArea: Rectangle): Rectangle {
   const size = fitSize(
     workArea,
     Math.min(DEFAULT_WIDTH, Math.floor(workArea.width * DEFAULT_WIDTH_RATIO)),
-    Math.min(DEFAULT_HEIGHT, workArea.height - VERTICAL_MARGIN),
+    Math.min(MAX_DEFAULT_HEIGHT, workArea.height - VERTICAL_MARGIN),
   )
   return centerIn(workArea, size.width, size.height)
 }

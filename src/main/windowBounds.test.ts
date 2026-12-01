@@ -4,14 +4,24 @@ import { defaultWindowBounds, restoreWindowState } from './windowBounds'
 const laptop = { x: 0, y: 25, width: 1440, height: 875 }
 const desktop = { x: 0, y: 25, width: 1920, height: 1055 }
 const external = { x: 1440, y: 0, width: 2560, height: 1440 }
+const largeDesktop = { x: 0, y: 25, width: 2560, height: 1415 }
 
 describe('defaultWindowBounds', () => {
-  it('opens at 1280x860, centered, where the screen has room', () => {
-    expect(defaultWindowBounds(desktop)).toEqual({ x: 320, y: 123, width: 1280, height: 860 })
+  it('opens 1280 wide and nearly as tall as the screen, centered', () => {
+    expect(defaultWindowBounds(desktop)).toEqual({ x: 320, y: 65, width: 1280, height: 975 })
+  })
+
+  it('caps the height on tall screens', () => {
+    expect(defaultWindowBounds(largeDesktop)).toEqual({
+      x: 640,
+      y: 183,
+      width: 1280,
+      height: 1100,
+    })
   })
 
   it('scales down on a 13-inch laptop so the window clears the menu bar and Dock', () => {
-    expect(defaultWindowBounds(laptop)).toEqual({ x: 108, y: 49, width: 1224, height: 827 })
+    expect(defaultWindowBounds(laptop)).toEqual({ x: 108, y: 65, width: 1224, height: 795 })
   })
 
   it('never goes below the window minimum unless the screen itself is smaller', () => {
