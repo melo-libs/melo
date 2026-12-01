@@ -127,15 +127,17 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(updater.quitAndInstall).not.toHaveBeenCalled()
     expect(updater.autoInstallOnAppQuit).toBe(false)
   })
-  it('does not repeatedly prompt on timed checks, even across restarts', async () => {
+  it('offers a deferred release again on scheduled checks, including after restart', async () => {
     const { manager } = makeManager()
     await manager.checkForUpdates()
-    await manager.downloadAvailableUpdate()
     await manager.checkForUpdates()
-    const next = makeManager().manager
-    await next.checkForUpdates()
-    await next.downloadAvailableUpdate()
-    expect(mocks.window).toHaveBeenCalledOnce()
+    await makeManager().manager.checkForUpdates()
+    expect(mocks.window.mock.calls).toEqual([
+      [false, true],
+      [false, true],
+      [false, true],
+    ])
+    expect(mocks.download).not.toHaveBeenCalled()
   })
   it('manual checks focus the window and still check the server with an older installer cached', async () => {
     const { manager, updater } = makeManager()

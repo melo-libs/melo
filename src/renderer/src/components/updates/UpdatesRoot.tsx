@@ -156,10 +156,11 @@ export function UpdatesRoot() {
       <div className="updates-titlebar" aria-hidden="true" />
       <header className="updates-heading">
         <MeloLogo size={48} />
-        <div className="updates-heading-text">
-          <h1 role={!release ? (failure && !checkBusy ? 'alert' : 'status') : undefined}>
-            {release ? t('updates.available') : resultTitle}
-          </h1>
+        <div
+          className="updates-heading-text"
+          role={!release ? (failure && !checkBusy ? 'alert' : 'status') : undefined}
+        >
+          <h1>{release ? t('updates.available') : resultTitle}</h1>
           <p>
             {release && (
               <span className="updates-release-meta">

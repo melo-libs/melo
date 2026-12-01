@@ -149,8 +149,12 @@ describe('the update window and Settings → About', () => {
       initial = Promise.resolve({ success: true, data: state({ check: 'error' }) })
       await mount(language, UpdatesRoot)
       const copy = language === 'en' ? en.updates : zhCN.updates
-      expect(doc.querySelector('h1[role="alert"]')?.textContent).toBe(copy.checkFailedTitle)
-      expect(doc.querySelector('.updates-result-detail')?.textContent).toBe(copy.checkFailedDetail)
+      expect(doc.querySelector('[role="alert"] h1:not([role])')?.textContent).toBe(
+        copy.checkFailedTitle,
+      )
+      expect(doc.querySelector('[role="alert"] .updates-result-detail')?.textContent).toBe(
+        copy.checkFailedDetail,
+      )
       expect(primary().textContent).toBe(copy.checkAgain)
       await act(async () => primary().click())
       expect(invoke).toHaveBeenCalledWith(IpcChannels.InvokeCheckForUpdates, undefined)
@@ -190,8 +194,12 @@ describe('the update window and Settings → About', () => {
       await act(async () => primary().click())
       const copy = language === 'en' ? en.updates : zhCN.updates
       expect(doc.querySelector('.updates-window-compact')).not.toBeNull()
-      expect(doc.querySelector('h1[role="alert"]')?.textContent).toBe(copy.installFailedTitle)
-      expect(doc.querySelector('.updates-result-detail')?.textContent).toBe(copy.invalidInstaller)
+      expect(doc.querySelector('[role="alert"] h1:not([role])')?.textContent).toBe(
+        copy.installFailedTitle,
+      )
+      expect(doc.querySelector('[role="alert"] .updates-result-detail')?.textContent).toBe(
+        copy.invalidInstaller,
+      )
       expect(doc.body.textContent).not.toContain(copy.checkFailedDetail)
       expect(primary().textContent).toBe(copy.checkAgain)
       invoke.mockImplementationOnce(async () => {
@@ -200,8 +208,12 @@ describe('the update window and Settings → About', () => {
         return { success: true }
       })
       await act(async () => primary().click())
-      expect(doc.querySelector('h1[role="alert"]')?.textContent).toBe(copy.checkFailedTitle)
-      expect(doc.querySelector('.updates-result-detail')?.textContent).toBe(copy.checkFailedDetail)
+      expect(doc.querySelector('[role="alert"] h1:not([role])')?.textContent).toBe(
+        copy.checkFailedTitle,
+      )
+      expect(doc.querySelector('[role="alert"] .updates-result-detail')?.textContent).toBe(
+        copy.checkFailedDetail,
+      )
       expect(doc.body.textContent).not.toContain(copy.invalidInstaller)
     },
   )

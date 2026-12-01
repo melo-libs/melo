@@ -204,10 +204,13 @@
     animation: updates-spin 1s linear infinite;
   }
   .updates-footer .updates-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
     margin-bottom: 12px;
     &::before {
       content: '';
-      margin-right: 8px;
+      margin-top: calc((1lh - 8px) / 2);
     }
   }
   .updates-download {
@@ -288,6 +291,9 @@
     background: transparent;
     color: var(--ink-2);
     font-weight: 400;
+    &:disabled {
+      color: var(--ink-4);
+    }
     &:not(:disabled):hover {
       color: var(--ink);
       background: transparent;
