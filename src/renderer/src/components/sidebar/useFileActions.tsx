@@ -27,6 +27,7 @@ import { PropertiesCard } from './PropertiesCard'
 import { MoveDestinationDialog } from './MoveDestinationDialog'
 import { findNode, flattenFolders } from './treeOps'
 import { canMoveToFolder, isInsidePath } from './moveDestination'
+import { countFiles } from './treeSelection'
 import type { ContextAction } from './FileContextMenu'
 import type { FileNode } from './types'
 
@@ -208,6 +209,41 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
     }
   }
 
+  /** Returns null on success, otherwise the error to report (possibly empty). */
+  const trashOne = async (node: FileNode): Promise<string | null> => {
+    // Cancel pending saves before trashing so a timer cannot resurrect the file.
+    await closeSession(node.id, { discard: true })
+    const res = await window.api.invoke(IpcChannels.InvokeDeleteFile, { path: node.id })
+    if (!res.success) {
+      if (appStore.get(tabsAtom).some((tab) => tab.id === node.id)) void reviveFromDisk(node.id)
+      return res.error ?? ''
+    }
+    closeTab(node.id)
+    return null
+  }
+
+  /** Trash a multi-selection after one confirmation. Callers pass the
+   *  outermost nodes, so nothing is trashed twice through a parent folder. */
+  const trashNodes = async (nodes: FileNode[]) => {
+    const files = countFiles(nodes)
+    const message =
+      nodes.length === 1
+        ? t('sidebar.confirmTrash', { name: nodes[0].name })
+        : nodes.some((node) => node.kind === 'folder')
+          ? t('sidebar.confirmTrashItemsWithFiles', { count: nodes.length, files })
+          : t('sidebar.confirmTrashItems', { count: nodes.length })
+    if (!window.confirm(message)) return
+    const failed: string[] = []
+    for (const node of nodes) {
+      if (appStore.get(workspacePathAtom) !== workspacePath) return
+      const error = await trashOne(node)
+      if (error !== null) failed.push(error ? node.name + ' — ' + error : node.name)
+    }
+    if (appStore.get(workspacePathAtom) !== workspacePath) return
+    if (failed.length) toast(t('sidebar.couldNotTrash') + ': ' + failed.join(', '))
+    reconcile(await reload())
+  }
+
   const onAction = async (action: ContextAction, node: FileNode) => {
     if (action === 'duplicate') {
       const res = await window.api.invoke(IpcChannels.InvokeCopyFile, { sourcePath: node.id })
@@ -217,14 +253,8 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
       openMovePicker([node])
     } else if (action === 'delete') {
       if (!window.confirm(t('sidebar.confirmTrash', { name: node.name }))) return
-      // Cancel pending saves before trashing so a timer cannot resurrect the file.
-      await closeSession(node.id, { discard: true })
-      const res = await window.api.invoke(IpcChannels.InvokeDeleteFile, { path: node.id })
-      if (!res.success) {
-        if (appStore.get(tabsAtom).some((tab) => tab.id === node.id)) void reviveFromDisk(node.id)
-        return fail(res.error, t('sidebar.couldNotTrash'))
-      }
-      closeTab(node.id)
+      const error = await trashOne(node)
+      if (error !== null) return fail(error, t('sidebar.couldNotTrash'))
       const next = await reload()
       reconcile(next)
     } else if (action === 'reveal') {
@@ -295,6 +325,7 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
     moving,
     openMovePicker,
     moveNodes,
+    trashNodes,
     commitRename,
     reload,
     fail,

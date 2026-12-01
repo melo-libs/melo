@@ -42,7 +42,8 @@ import type { ContextAction } from './FileContextMenu'
 import type { FileNode } from './types'
 import { cn } from '../../lib/cn'
 import { safeName } from '../../lib/safeName'
-import { selectFiles, visibleFiles } from './treeSelection'
+import { outermostNodes, selectRows, visibleRows } from './treeSelection'
+import { isInsidePath } from './moveDestination'
 import { useFileActions } from './useFileActions'
 import './sidebar.scss'
 
@@ -306,27 +307,30 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     doNewFolder()
   }, [creatingFolder]) // eslint-disable-line
 
-  const selectedFiles = useMemo(() => {
+  const selectedNodes = useMemo(() => {
     if (!selection.anchor || !selection.ids.size) return []
-    return visibleFiles(tree, expanded, treeSort).filter((file) => selection.ids.has(file.id))
+    return visibleRows(tree, expanded, treeSort).filter((node) => selection.ids.has(node.id))
   }, [tree, expanded, treeSort, selection])
   useEffect(() => {
     // A watcher refresh can remove files from a selection. Let an in-flight
     // move remap the paths first, before pruning anything still missing.
-    if (fileActions.moving || !selection.anchor || selectedFiles.length === selection.ids.size)
+    if (fileActions.moving || !selection.anchor || selectedNodes.length === selection.ids.size)
       return
-    const ids = new Set(selectedFiles.map((file) => file.id))
+    const ids = new Set(selectedNodes.map((node) => node.id))
     setSelection({
       ids,
-      anchor: ids.has(selection.anchor) ? selection.anchor : (selectedFiles[0]?.id ?? null),
+      anchor: ids.has(selection.anchor) ? selection.anchor : (selectedNodes[0]?.id ?? null),
     })
-  }, [fileActions.moving, selection, selectedFiles, setSelection])
+  }, [fileActions.moving, selection, selectedNodes, setSelection])
 
-  const moveSources = (node: FileNode) =>
-    selection.ids.size > 1 && selection.ids.has(node.id) ? selectedFiles : [node]
+  // Rows inside a selected folder travel with it, so they don't make a group on their own.
+  const groupNodes = useMemo(() => outermostNodes(selectedNodes), [selectedNodes])
+  const inGroup = (node: FileNode) => groupNodes.length > 1 && selection.ids.has(node.id)
+  const groupSources = (node: FileNode) => (inGroup(node) ? groupNodes : [node])
 
   const onTreeAction = (action: ContextAction, node: FileNode) => {
-    if (action === 'move-picker') fileActions.openMovePicker(moveSources(node))
+    if (action === 'move-picker') fileActions.openMovePicker(groupSources(node))
+    else if (action === 'delete' && inGroup(node)) void fileActions.trashNodes(groupSources(node))
     else void onAction(action, node)
   }
 
@@ -334,17 +338,32 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     setDraggingId(null)
     setDropId(null)
     const node = findNode(tree, sourceId)
-    if (node) void fileActions.moveNodes(moveSources(node), folderId)
+    if (!node) return
+    const sources = groupSources(node)
+    // Dropping a group onto one of its own folders (or inside one) is refused
+    // as a whole, as in Finder, instead of moving only the other items there.
+    const intoSelf = sources.some(
+      (source) =>
+        source.kind === 'folder' && (source.id === folderId || isInsidePath(folderId, source.id)),
+    )
+    if (sources.length > 1 && intoSelf) return
+    void fileActions.moveNodes(sources, folderId)
   }
 
   // Leaving a multi-selection returns to the default state: only the open document is selected.
   const clearFileSelection = () => setSelectedId(activeTabId)
 
-  const onSelectFile = (id: string, event: React.MouseEvent) => {
+  const onSelectNode = (node: FileNode, event: React.MouseEvent) => {
     const toggle = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
-    if (!toggle && !event.shiftKey) return activateNote(id)
-    setSelection(selectFiles(selection, visibleFiles(tree, expanded, treeSort), id, event.shiftKey))
+    const rows = visibleRows(tree, expanded, treeSort)
+    if ((!toggle && !event.shiftKey) || !rows.some((row) => row.id === node.id)) {
+      return node.kind === 'folder' ? onToggle(node.id) : activateNote(node.id)
+    }
+    setSelection(selectRows(selection, rows, node.id, event.shiftKey))
     setActiveSmartId(null)
+  }
+  const trashSelection = () => {
+    if (groupNodes.length) void fileActions.trashNodes(groupNodes)
   }
 
   // The shortcuts advertised in the context menu, acting on the selected
@@ -357,6 +376,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     activeSmartId,
     multiSelecting,
     clearFileSelection,
+    trashSelection,
   })
   keyCtx.current = {
     selectedId,
@@ -365,6 +385,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     activeSmartId,
     multiSelecting,
     clearFileSelection,
+    trashSelection,
   }
 
   // Top-bar "More" menu routes document actions here so copy-link /
@@ -391,10 +412,17 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
       )
         return
       const { selectedId: id, tree: cur, onAction: act, activeSmartId: smart } = keyCtx.current
-      if (e.key === 'Escape' && keyCtx.current.multiSelecting && !e.defaultPrevented) {
-        e.preventDefault()
-        keyCtx.current.clearFileSelection()
-        return
+      if (keyCtx.current.multiSelecting && !e.defaultPrevented) {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          keyCtx.current.clearFileSelection()
+          return
+        }
+        if (e.key === 'Backspace' && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+          e.preventDefault()
+          keyCtx.current.trashSelection()
+          return
+        }
       }
       if (!id || smart) return
       const node = findNode(cur, id)
@@ -644,7 +672,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
             dropId={dropId}
             onDropHint={setDropId}
             onMoveNode={onMoveNode}
-            onSelectFile={onSelectFile}
+            onSelectNode={onSelectNode}
             onSelectRow={setSelectedId}
             onToggle={onToggle}
             onAction={onTreeAction}

@@ -5,6 +5,7 @@ import { FileContextMenu, type ContextAction } from './FileContextMenu'
 import { NameInput } from './NameInput'
 import { cn } from '../../lib/cn'
 import type { FileNode } from './types'
+import { isInsidePath } from './moveDestination'
 import { sortNodes, type TreeSortRule } from './treeOps'
 
 const EXT_RE =
@@ -15,7 +16,8 @@ export interface TreeNodeProps {
   /** File currently open in the editor. */
   activeId: string | null
   selectedIds: ReadonlySet<string>
-  onSelectFile: (id: string, event: React.MouseEvent) => void
+  /** Plain clicks open files and toggle folders; modifier clicks build a multi-selection. */
+  onSelectNode: (node: FileNode, event: React.MouseEvent) => void
   expanded: Record<string, boolean>
   recentIds: string[]
   sortRule: TreeSortRule
@@ -37,11 +39,15 @@ export interface TreeNodeProps {
   onAction: (action: ContextAction, node: FileNode) => void
 }
 
+// Items inside a selected folder travel with it, so the menu counts them once.
+const outermostCount = (ids: ReadonlySet<string>) =>
+  [...ids].filter((id) => ![...ids].some((other) => isInsidePath(id, other))).length
+
 export const TreeNode = ({
   node,
   activeId,
   selectedIds,
-  onSelectFile,
+  onSelectNode,
   expanded,
   recentIds,
   sortRule,
@@ -133,7 +139,7 @@ export const TreeNode = ({
       <FileContextMenu
         node={node}
         onAction={onAction}
-        selectionCount={isSelected ? selectedIds.size : 1}
+        selectionCount={isSelected ? outermostCount(selectedIds) : 1}
       >
         <div
           className={cn(
@@ -151,10 +157,10 @@ export const TreeNode = ({
           }}
           onClick={(event) => {
             if (isRenaming) return
-            if (isFolder) {
+            if (isFolder && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
               onToggle(node.id)
             } else {
-              onSelectFile(node.id, event)
+              onSelectNode(node, event)
             }
           }}
           {...dragHandlers}
@@ -251,7 +257,7 @@ export const TreeNode = ({
               node={child}
               activeId={activeId}
               selectedIds={selectedIds}
-              onSelectFile={onSelectFile}
+              onSelectNode={onSelectNode}
               expanded={expanded}
               recentIds={recentIds}
               sortRule={sortRule}

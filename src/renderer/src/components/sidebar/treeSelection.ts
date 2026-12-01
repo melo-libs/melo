@@ -1,48 +1,66 @@
 import type { FileNode } from './types'
 import { sortNodes, type TreeSortRule } from './treeOps'
+import { isInsidePath } from './moveDestination'
 
 export interface TreeSelection {
   ids: ReadonlySet<string>
   anchor: string | null
 }
 
-/** Range order must match the rows the user can see, including the active sort. */
-export function visibleFiles(
+/** Rows that can join a multi-selection, in the order the user sees them
+ *  (range order must follow the active sort). The system Inbox is pinned in
+ *  place, so it cannot be selected for moving or trashing, but its contents can. */
+export function visibleRows(
   tree: FileNode[],
   expanded: Record<string, boolean>,
   sort: TreeSortRule,
 ) {
-  const files: FileNode[] = []
+  const rows: FileNode[] = []
   function visit(nodes: FileNode[]) {
     for (const node of sortNodes(nodes, sort)) {
-      if (node.kind !== 'folder') files.push(node)
-      else if (expanded[node.id] ?? node.open) visit(node.children ?? [])
+      if (node.system !== 'inbox') rows.push(node)
+      if (node.kind === 'folder' && (expanded[node.id] ?? node.open)) visit(node.children ?? [])
     }
   }
   visit(tree)
-  return files
+  return rows
 }
 
-export function selectFiles(
+export function selectRows(
   selection: TreeSelection,
-  files: FileNode[],
+  rows: FileNode[],
   id: string,
   range: boolean,
 ): TreeSelection {
   if (range) {
     const anchor = selection.anchor ?? selection.ids.values().next().value
-    const anchorIndex = files.findIndex((file) => file.id === anchor)
-    const index = files.findIndex((file) => file.id === id)
+    const anchorIndex = rows.findIndex((row) => row.id === anchor)
+    const index = rows.findIndex((row) => row.id === id)
     const start = anchorIndex < 0 ? index : anchorIndex
     return {
       ids: new Set(
-        files.slice(Math.min(start, index), Math.max(start, index) + 1).map((file) => file.id),
+        rows.slice(Math.min(start, index), Math.max(start, index) + 1).map((row) => row.id),
       ),
-      anchor: files[start].id,
+      anchor: rows[start].id,
     }
   }
-  const ids = new Set(files.filter((file) => selection.ids.has(file.id)).map((file) => file.id))
+  const ids = new Set(rows.filter((row) => selection.ids.has(row.id)).map((row) => row.id))
   if (ids.has(id)) ids.delete(id)
   else ids.add(id)
   return { ids, anchor: ids.size ? id : null }
+}
+
+/** Drop rows inside a selected folder: acting on the folder already covers
+ *  them, and moving or trashing them separately would fail once it is gone. */
+export function outermostNodes(nodes: FileNode[]): FileNode[] {
+  const folders = nodes.filter((node) => node.kind === 'folder')
+  return nodes.filter((node) => !folders.some((folder) => isInsidePath(node.id, folder.id)))
+}
+
+/** Files a set of nodes would take with it, counting everything inside folders. */
+export function countFiles(nodes: FileNode[]): number {
+  return nodes.reduce(
+    (total, node) => total + (node.kind === 'folder' ? countFiles(node.children ?? []) : 1),
+    0,
+  )
 }

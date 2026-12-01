@@ -72,11 +72,21 @@ export const FileContextMenu = ({
             onCloseAutoFocus={(e) => e.preventDefault()}
           >
             {selectionCount > 1 ? (
-              <Item
-                icon="folderArrow"
-                label={t('ctx.moveFilesTo', { count: selectionCount })}
-                onSelect={act('move-picker')}
-              />
+              <>
+                <Item
+                  icon="folderArrow"
+                  label={t('ctx.moveItemsTo', { count: selectionCount })}
+                  onSelect={act('move-picker')}
+                />
+                <ContextMenu.Separator className="ctx-sep" />
+                <Item
+                  icon="trash"
+                  label={t('ctx.trashItems', { count: selectionCount })}
+                  kbd="⌫"
+                  danger
+                  onSelect={act('delete')}
+                />
+              </>
             ) : (
               <>
                 {isFolder && (
