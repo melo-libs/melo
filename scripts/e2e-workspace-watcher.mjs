@@ -314,7 +314,8 @@ async function run() {
       'repeated blank-space clicks must reuse the empty final paragraph',
     )
   }
-  await page.keyboard.type('Blank-click continuation.')
+  // Send one text edit: pauses between simulated keystrokes can create extra undo groups.
+  await page.keyboard.insertText('Blank-click continuation.')
   assert.equal(
     await prose.locator(':scope > p:last-child').innerHTML(),
     'Blank-click continuation.',
@@ -329,7 +330,9 @@ async function run() {
   await page.keyboard.press(`${modifier}+Z`)
   await waitUntil(
     'typing should undo normally',
-    async () => !(await prose.innerText()).includes('Blank-click continuation.'),
+    async () =>
+      (await prose.locator(':scope > p:last-child').textContent()) === '' ||
+      (await prose.innerText()) === beforeBlankClick,
   )
   // Typing may share the insertion's history group if it begins immediately.
   const separateInsertion = (await prose.locator(':scope > *').count()) > originalBlocks
