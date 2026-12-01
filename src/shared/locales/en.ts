@@ -1327,9 +1327,9 @@ export const en = {
     appLanguage: 'Application language',
     langSystem: 'System',
     secUpdates: 'Updates',
-    autoUpdate: 'Automatically check for and download updates',
+    autoUpdate: 'Automatically check for updates',
     autoUpdateDesc:
-      'Checks a minute after launch, then every 24 hours. Updates download in the background; you choose when to install.',
+      'Checks a minute after launch, then every 24 hours. You choose when to download an update.',
     secTheme: 'Theme',
     themeLight: 'Light',
     themeDark: 'Dark',

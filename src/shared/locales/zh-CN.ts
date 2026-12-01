@@ -1276,9 +1276,8 @@ export const zhCN: LocaleDict = {
     appLanguage: '界面语言',
     langSystem: '跟随系统',
     secUpdates: '更新',
-    autoUpdate: '自动检查并下载更新',
-    autoUpdateDesc:
-      '启动 1 分钟后检查，此后每 24 小时检查一次。新版本在后台下载，由你决定何时安装。',
+    autoUpdate: '自动检查更新',
+    autoUpdateDesc: '启动 1 分钟后检查，此后每 24 小时检查一次。发现新版本时，由你决定是否下载。',
     secTheme: '主题',
     themeLight: '浅色',
     themeDark: '深色',

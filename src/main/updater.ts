@@ -249,11 +249,6 @@ export class UpdateManager {
         preferences.set(PROMPTED_VERSION_KEY, info.version)
         if (!manual) openUpdateWindow(false, true)
       }
-      if (getSettings().autoUpdate && this.state.ready?.release.version !== info.version) {
-        void this.downloadAvailableUpdate().catch((error) => {
-          console.error('Update download failed:', error)
-        })
-      }
     } catch (error) {
       if (ignoreRevision !== this.ignoreRevision) return
       console.error('Update check failed:', error)
