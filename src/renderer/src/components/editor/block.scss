@@ -784,8 +784,8 @@ body.melo-dragging .melo-dropcursor {
   display: block;
   margin-top: 8px;
   font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 18px;
+  font-size: calc(var(--fs-body) * 0.75);
+  line-height: 1.5;
   color: var(--ink-4);
   text-align: center;
 }
