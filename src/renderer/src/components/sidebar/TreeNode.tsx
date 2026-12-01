@@ -15,7 +15,11 @@ export interface TreeNodeProps {
   /** File currently open in the editor. */
   activeId: string | null
   selectedIds: ReadonlySet<string>
-  onSelectFile: (id: string, event: React.MouseEvent) => void
+  /** Outermost nodes of the multi-selection (empty when not multi-selecting):
+   *  what a selected row's menu acts on. */
+  selectionGroup: FileNode[]
+  /** Plain clicks open files and toggle folders; modifier clicks build a multi-selection. */
+  onSelectNode: (node: FileNode, event: React.MouseEvent) => void
   expanded: Record<string, boolean>
   recentIds: string[]
   sortRule: TreeSortRule
@@ -31,6 +35,9 @@ export interface TreeNodeProps {
   /** Folder row currently hovered by a compatible drag. */
   dropId?: string | null
   onDropHint?: (id: string | null) => void
+  /** False for folders the current drag may not enter: a dragged folder,
+   *  or any folder inside it. */
+  canDropInto?: (folderId: string) => boolean
   onMoveNode?: (sourceId: string, folderId: string) => void
   onSelectRow: (id: string) => void
   onToggle: (id: string) => void
@@ -41,7 +48,8 @@ export const TreeNode = ({
   node,
   activeId,
   selectedIds,
-  onSelectFile,
+  selectionGroup,
+  onSelectNode,
   expanded,
   recentIds,
   sortRule,
@@ -53,6 +61,7 @@ export const TreeNode = ({
   onDragNode,
   dropId,
   onDropHint,
+  canDropInto,
   onMoveNode,
   onSelectRow,
   onToggle,
@@ -91,9 +100,16 @@ export const TreeNode = ({
       }
       const types = Array.from(e.dataTransfer.types || [])
       if (!types.includes('application/x-melo-node')) return
-      if (draggingId === node.id) return
       e.preventDefault()
+      // Stop here either way, or the tree container would offer the
+      // workspace top level as the target instead.
       e.stopPropagation()
+      if (canDropInto && !canDropInto(node.id)) {
+        // A refused target shows the "not allowed" cursor and no highlight.
+        e.dataTransfer.dropEffect = 'none'
+        onDropHint?.(null)
+        return
+      }
       e.dataTransfer.dropEffect = 'move'
       onDropHint?.(node.id)
     },
@@ -117,6 +133,7 @@ export const TreeNode = ({
   }
   const isActive = activeId === node.id
   const isSelected = selectedIds.has(node.id)
+  const group = isSelected && selectionGroup.length ? selectionGroup : null
   const isInbox = node.system === 'inbox'
   const recent = recentIds.includes(node.id)
   const clipHost = !isFolder ? node.source?.host : undefined
@@ -131,9 +148,9 @@ export const TreeNode = ({
   return (
     <div className="tree-node">
       <FileContextMenu
-        node={node}
+        node={group?.length === 1 ? group[0] : node}
         onAction={onAction}
-        selectionCount={isSelected ? selectedIds.size : 1}
+        selectionCount={group?.length ?? 1}
       >
         <div
           className={cn(
@@ -151,10 +168,10 @@ export const TreeNode = ({
           }}
           onClick={(event) => {
             if (isRenaming) return
-            if (isFolder) {
+            if (isFolder && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
               onToggle(node.id)
             } else {
-              onSelectFile(node.id, event)
+              onSelectNode(node, event)
             }
           }}
           {...dragHandlers}
@@ -251,7 +268,8 @@ export const TreeNode = ({
               node={child}
               activeId={activeId}
               selectedIds={selectedIds}
-              onSelectFile={onSelectFile}
+              selectionGroup={selectionGroup}
+              onSelectNode={onSelectNode}
               expanded={expanded}
               recentIds={recentIds}
               sortRule={sortRule}
@@ -263,6 +281,7 @@ export const TreeNode = ({
               onDragNode={onDragNode}
               dropId={dropId}
               onDropHint={onDropHint}
+              canDropInto={canDropInto}
               onMoveNode={onMoveNode}
               onSelectRow={onSelectRow}
               onToggle={onToggle}

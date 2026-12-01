@@ -54,6 +54,16 @@ describe('move destination helpers', () => {
     )
   })
 
+  it('never offers a folder inside a moving folder, even when other items could go there', () => {
+    const folders: FlatFolder[] = [
+      { id: '/ws/notes', name: 'notes', path: 'notes' },
+      { id: '/ws/notes/deep', name: 'deep', path: 'notes / deep' },
+    ]
+    const sibling = { ...file, id: '/ws/b.md', name: 'b.md' }
+    expect(searchMoveFolders(folders, [folder, sibling], 'notes')).toEqual([])
+    expect(searchMoveFolders(folders, [folder, sibling], 'deep')).toEqual([])
+  })
+
   it('builds a workspace-rooted breadcrumb', () => {
     const entries: FlatFolder[] = [
       { id: '/ws', name: 'Workspace', path: 'Workspace' },

@@ -407,12 +407,6 @@ export async function reconcileActiveWithDisk(): Promise<void> {
   reloadApplier?.(body)
 }
 
-/** Rebuild a file session from disk (e.g. after a failed delete left the
- *  tab open but its session discarded). */
-export function reviveFromDisk(id: string): Promise<{ body: string; frontmatter: string } | null> {
-  return loadFile(id)
-}
-
 /** Frontmatter of a session (ClipBanner and save need it). */
 export function getFrontmatter(id: string): string {
   return sessions.get(id)?.frontmatter ?? ''

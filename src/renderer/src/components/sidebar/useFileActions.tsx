@@ -20,13 +20,12 @@ import {
   flush,
   prepareFileOperation,
   releasePrepared,
-  reviveFromDisk,
 } from '../../store/documentSession'
 import { appStore } from '../../store/appStore'
 import { PropertiesCard } from './PropertiesCard'
 import { MoveDestinationDialog } from './MoveDestinationDialog'
 import { findNode, flattenFolders } from './treeOps'
-import { canMoveToFolder, isInsidePath } from './moveDestination'
+import { canBrowseMoveFolder, canMoveToFolder, isInsidePath } from './moveDestination'
 import type { ContextAction } from './FileContextMenu'
 import type { FileNode } from './types'
 
@@ -113,7 +112,13 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
     return remap
   }
 
-  const moveOne = async (node: FileNode, destination: string) => {
+  /** Save and lock every open document at or under `node` while `operation`
+   *  runs, so nothing is written to the old path mid-operation. If the
+   *  operation fails the sessions stay intact and editable. */
+  const withNodeLocked = async <T,>(
+    node: FileNode,
+    operation: (affectedTabIds: () => Set<string>) => Promise<T>,
+  ): Promise<T> => {
     const affectedTabs = () =>
       appStore
         .get(tabsAtom)
@@ -136,6 +141,14 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
       // Lock the path itself so a tab opened during the IPC stays read-only.
       await prepareFileOperation(node.id)
       prepared.add(node.id)
+      return await operation(() => new Set(affectedTabs().map((tab) => tab.id)))
+    } finally {
+      for (const id of [...prepared].reverse()) releasePrepared(id)
+    }
+  }
+
+  const moveOne = (node: FileNode, destination: string) =>
+    withNodeLocked(node, async (affectedTabIds) => {
       if (appStore.get(workspacePathAtom) !== workspacePath) return
       const res = await window.api.invoke(IpcChannels.InvokeMoveFile, {
         sourcePath: node.id,
@@ -144,18 +157,18 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
       if (!res.success || !res.data) throw new Error(res.error || t('sidebar.couldNotMove'))
       if (appStore.get(workspacePathAtom) !== workspacePath) return
       const newPath = res.data.newPath
-      const openIds = new Set(affectedTabs().map((tab) => tab.id))
+      const openIds = affectedTabIds()
       for (const id of openIds) await closeSession(id, { discard: true })
       const remap = remapTabs(node.id, newPath, openIds)
       onPathChanged?.(node.id, newPath)
       setPropsNode((value) => (value ? { ...value, id: remap(value.id) } : value))
       return newPath
-    } finally {
-      for (const id of [...prepared].reverse()) releasePrepared(id)
-    }
-  }
+    })
 
   const moveNodes = async (nodes: FileNode[], destination: string) => {
+    // Moving a group into one of its own folders is refused as a whole, as in
+    // Finder, instead of moving only the other items there.
+    if (!nodes.every((node) => canBrowseMoveFolder(node, destination))) return
     const candidates = nodes.filter((node) => canMoveToFolder(node, destination))
     if (!candidates.length) return
     if (appStore.get(movingAtom)) return toast(t('sidebar.moveInProgress'))
@@ -180,9 +193,17 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
       const next = await reload()
       if (appStore.get(workspacePathAtom) !== workspacePath) return
       if (moved.size) {
+        // Rows inside a moved folder change path too.
+        const remapMoved = (id: string) => {
+          for (const [oldPath, newPath] of moved) {
+            if (id === oldPath) return newPath
+            if (isInsidePath(id, oldPath)) return newPath + id.slice(oldPath.length)
+          }
+          return id
+        }
         appStore.set(treeRowsAtom, (selection) => ({
-          ids: new Set(Array.from(selection.ids, (id) => moved.get(id) ?? id)),
-          anchor: selection.anchor ? (moved.get(selection.anchor) ?? selection.anchor) : null,
+          ids: new Set(Array.from(selection.ids, remapMoved)),
+          anchor: selection.anchor ? remapMoved(selection.anchor) : null,
         }))
         onRevealFolder?.(next, destination)
       }
@@ -208,6 +229,55 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
     }
   }
 
+  /** Returns null on success, otherwise the error to report (possibly empty). */
+  const trashOne = async (node: FileNode): Promise<string | null> => {
+    try {
+      // Open documents (for a folder, every one inside it) are saved and
+      // made read-only first, and only closed once the trash succeeded, so
+      // a failure leaves them editable with nothing lost and a later save
+      // can't recreate a trashed path.
+      return await withNodeLocked(node, async (affectedTabIds) => {
+        const res = await window.api.invoke(IpcChannels.InvokeDeleteFile, { path: node.id })
+        if (!res.success) return res.error ?? ''
+        for (const id of affectedTabIds()) {
+          await closeSession(id, { discard: true })
+          closeTab(id)
+        }
+        return null
+      })
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  /** Trash a multi-selection after one confirmation. Callers pass the
+   *  outermost nodes, so nothing is trashed twice through a parent folder. */
+  const trashNodes = async (nodes: FileNode[]) => {
+    // A move in flight would hand stale paths to the trash, and trashing
+    // shares the same lock so a second Backspace can't start a parallel run.
+    if (appStore.get(movingAtom)) return toast(t('sidebar.moveInProgress'))
+    const message =
+      nodes.length === 1
+        ? t('sidebar.confirmTrash', { name: nodes[0].name })
+        : t('sidebar.confirmTrashItems', { count: nodes.length })
+    if (!window.confirm(message)) return
+    if (appStore.get(movingAtom)) return toast(t('sidebar.moveInProgress'))
+    appStore.set(movingAtom, true)
+    try {
+      const failed: string[] = []
+      for (const node of nodes) {
+        if (appStore.get(workspacePathAtom) !== workspacePath) return
+        const error = await trashOne(node)
+        if (error !== null) failed.push(error ? node.name + ' — ' + error : node.name)
+      }
+      if (appStore.get(workspacePathAtom) !== workspacePath) return
+      if (failed.length) toast(t('sidebar.couldNotTrashItems', { names: failed.join(', ') }))
+      reconcile(await reload())
+    } finally {
+      appStore.set(movingAtom, false)
+    }
+  }
+
   const onAction = async (action: ContextAction, node: FileNode) => {
     if (action === 'duplicate') {
       const res = await window.api.invoke(IpcChannels.InvokeCopyFile, { sourcePath: node.id })
@@ -217,14 +287,8 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
       openMovePicker([node])
     } else if (action === 'delete') {
       if (!window.confirm(t('sidebar.confirmTrash', { name: node.name }))) return
-      // Cancel pending saves before trashing so a timer cannot resurrect the file.
-      await closeSession(node.id, { discard: true })
-      const res = await window.api.invoke(IpcChannels.InvokeDeleteFile, { path: node.id })
-      if (!res.success) {
-        if (appStore.get(tabsAtom).some((tab) => tab.id === node.id)) void reviveFromDisk(node.id)
-        return fail(res.error, t('sidebar.couldNotTrash'))
-      }
-      closeTab(node.id)
+      const error = await trashOne(node)
+      if (error !== null) return fail(error, t('sidebar.couldNotTrash'))
       const next = await reload()
       reconcile(next)
     } else if (action === 'reveal') {
@@ -295,6 +359,7 @@ export function useFileActions({ onRevealFolder, onPathChanged }: FileActionOpti
     moving,
     openMovePicker,
     moveNodes,
+    trashNodes,
     commitRename,
     reload,
     fail,

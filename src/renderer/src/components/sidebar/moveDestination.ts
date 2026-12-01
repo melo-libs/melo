@@ -41,8 +41,14 @@ export const searchMoveFolders = (
 ): FlatFolder[] => {
   const terms = searchable(query).split(/\s+/).filter(Boolean)
   if (terms.length === 0) return []
+  // Same rule as browsing: a folder inside any moving folder is no
+  // destination for the group, even if other items could go there.
   return folders
-    .filter((folder) => sources.some((source) => canMoveToFolder(source, folder.id)))
+    .filter(
+      (folder) =>
+        sources.every((source) => canBrowseMoveFolder(source, folder.id)) &&
+        sources.some((source) => canMoveToFolder(source, folder.id)),
+    )
     .filter((folder) => {
       const haystack = searchable(`${folder.name} ${folder.path}`)
       return terms.every((term) => haystack.includes(term))
