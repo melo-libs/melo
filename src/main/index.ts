@@ -226,7 +226,7 @@ const initializeApp = () => {
     stripAppReferer()
     setupIPC()
     app.on('browser-window-created', (_, window) => {
-      optimizer.watchWindowShortcuts(window)
+      optimizer.watchWindowShortcuts(window, { zoom: true, escToCloseWindow: false })
     })
 
     const mainWindow = ensureMainWindow()
