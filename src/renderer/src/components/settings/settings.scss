@@ -418,28 +418,27 @@
 .prefs .ed-sample {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0.625em;
   padding: 16px 18px;
   border: 1px solid var(--hairline);
   border-radius: var(--r-md);
   background: var(--paper-2);
 }
 .prefs .ed-sample[data-font='sans'] {
-  font-family: var(--font-sans);
+  font-family: var(--font-reading);
 }
 .prefs .ed-sample[data-font='serif'] {
   font-family: var(--font-serif);
 }
 .prefs .ed-sample-heading {
   font-weight: 600;
-  font-size: 18px;
+  font-size: 1.25em;
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 .prefs .ed-sample-body {
   margin: 0;
-  font-size: 15px;
-  line-height: 1.7;
+  line-height: var(--lh-body);
   color: var(--ink);
 }
 .prefs .ed-sample-code {
@@ -449,7 +448,7 @@
   background: var(--paper);
   border: 1px solid var(--hairline);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 0.8125em;
   line-height: 1.6;
   color: var(--ink-2);
   tab-size: 4;

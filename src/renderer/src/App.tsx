@@ -305,10 +305,11 @@ const App = () => {
     document.documentElement.setAttribute('data-theme', theme)
   }, [theme])
 
-  // Reading face for note bodies — a root attribute so plain CSS swaps it.
+  // Document typography is shared by every editor tab.
   useEffect(() => {
     document.documentElement.setAttribute('data-reading-font', settings.editorFont)
-  }, [settings.editorFont])
+    document.documentElement.style.setProperty('--fs-body', settings.editorFontSize)
+  }, [settings.editorFont, settings.editorFontSize])
 
   // Boot: restore the last-used workspace if it still exists.
   useEffect(() => {

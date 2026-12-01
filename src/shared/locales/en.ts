@@ -1342,6 +1342,7 @@ export const en = {
     widthFull: 'Full',
     secTypography: 'Typography',
     editorFont: 'Editor font',
+    editorFontSize: 'Editor font size',
     editorFontDesc: 'Document titles, headings and body text use one typeface.',
     fontSans: 'Sans',
     fontSerif: 'Serif',

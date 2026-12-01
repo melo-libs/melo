@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron'
 import { IpcChannels } from '../shared/types/ipc'
-import { DEFAULT_SETTINGS, type AppSettings } from '../shared/types/settings'
+import { DEFAULT_SETTINGS, EDITOR_FONT_SIZES, type AppSettings } from '../shared/types/settings'
 import { preferences } from './preferences'
 
 const SETTINGS_KEY = 'settings'
@@ -18,6 +18,9 @@ export function getSettings(): AppSettings {
   if (typeof merged.clipCustomDest !== 'object' || merged.clipCustomDest === null) {
     merged.clipCustomDest = {}
   }
+  if (stored.editorFontSize !== undefined && !EDITOR_FONT_SIZES.includes(stored.editorFontSize)) {
+    merged.editorFontSize = DEFAULT_SETTINGS.editorFontSize
+  }
   // Early builds stored treeSort without a direction.
   if (typeof merged.treeSort === 'string' && !merged.treeSort.includes('-')) {
     merged.treeSort = merged.treeSort === 'name' ? 'name-asc' : `${merged.treeSort}-desc`
@@ -26,6 +29,9 @@ export function getSettings(): AppSettings {
 }
 
 export function updateSettings(patch: Partial<AppSettings>): AppSettings {
+  if (patch.editorFontSize !== undefined && !EDITOR_FONT_SIZES.includes(patch.editorFontSize)) {
+    throw new Error('Unsupported editor font size')
+  }
   const next = { ...getSettings(), ...patch }
   preferences.set(SETTINGS_KEY, next)
   for (const win of BrowserWindow.getAllWindows()) {

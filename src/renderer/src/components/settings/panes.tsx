@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAtomValue } from 'jotai'
 import { useTranslation } from 'react-i18next'
 import { IpcChannels, type LanguagePreference } from '@shared/types/ipc'
-import type { AppSettings } from '@shared/types/settings'
+import { EDITOR_FONT_SIZES, type AppSettings } from '@shared/types/settings'
 import { settingsAtom, setSetting } from '../../store/settings'
 import { useUpdateState } from '../../hooks/useUpdateState'
 import { MeloLogo } from '../MeloLogo'
@@ -165,7 +165,7 @@ function EditorPreview({ s }: { s: AppSettings }) {
   const unit = s.codeIndent === 'tab' ? '\t' : ' '.repeat(Number(s.codeIndent))
   const code = `function melo(thought) {\n${unit}const note = capture(thought) // 本地优先\n${unit}return note.saveToDisk()\n}`
   return (
-    <div className="ed-sample" data-font={s.editorFont}>
+    <div className="ed-sample" data-font={s.editorFont} style={{ fontSize: s.editorFontSize }}>
       <div className="ed-sample-heading">{t('prefs.previewHeading')}</div>
       <p className="ed-sample-body">{t('prefs.previewBody')}</p>
       <pre className="ed-sample-code">{code}</pre>
@@ -190,6 +190,20 @@ export function EditorPane() {
                 { value: 'sans', label: t('prefs.fontSans') },
                 { value: 'serif', label: t('prefs.fontSerif') },
               ]}
+            />
+          }
+        />
+        <Row
+          label={t('prefs.editorFontSize')}
+          control={
+            <Select
+              label={t('prefs.editorFontSize')}
+              value={s.editorFontSize}
+              onChange={(size) => setSetting('editorFontSize', size)}
+              options={EDITOR_FONT_SIZES.map((value) => ({
+                value,
+                label: value.replace('px', ' px'),
+              }))}
             />
           }
         />

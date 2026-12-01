@@ -1291,6 +1291,7 @@ export const zhCN: LocaleDict = {
     widthFull: '全宽',
     secTypography: '排版',
     editorFont: '编辑器字体',
+    editorFontSize: '编辑器字号',
     editorFontDesc: '文档标题、各级标题和正文使用同一字体。',
     fontSans: '无衬线',
     fontSerif: '衬线',
