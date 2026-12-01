@@ -617,7 +617,7 @@ export const en = {
     pasted_one: 'Pasted {{count}} file',
     pastedPartial: 'Pasted {{count}} · {{failed}} failed',
     couldNotDuplicate: 'Could not duplicate',
-    moveInProgress: 'A move is in progress. Try again when it finishes.',
+    moveInProgress: 'Files are still being moved or trashed. Try again when it finishes.',
     moveResult: 'Files moved: {{count}}',
     moveRenamed: 'Kept both copies under these names:',
     moveFailed: 'Could not move:',

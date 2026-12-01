@@ -574,7 +574,7 @@ export const zhCN: LocaleDict = {
     pasted_one: '已粘贴 {{count}} 个文件',
     pastedPartial: '已粘贴 {{count}} 个 · {{failed}} 个失败',
     couldNotDuplicate: '创建副本失败',
-    moveInProgress: '正在移动文件，请在完成后重试。',
+    moveInProgress: '正在移动或删除文件，请在完成后重试。',
     moveResult: '已移动 {{count}} 个文件',
     moveRenamed: '已保留同名文件，移动后的名称如下',
     moveFailed: '以下文件移动失败',

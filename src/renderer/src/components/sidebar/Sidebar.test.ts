@@ -246,6 +246,18 @@ describe('sidebar multi-selection', () => {
     await vi.waitFor(() => expect(trashed()).toEqual(['/ws/dir/x.md', '/ws/dir/y.md']))
   })
 
+  it('does not pull a folder highlighted by a plain click into a selection elsewhere', async () => {
+    await act(async () => {
+      row('other').dispatchEvent(event('click'))
+    })
+    expect(selected()).toEqual(['/ws/other'])
+    await cmdClick('b.md')
+    await cmdClick('c.md')
+    expect(selected()).toEqual(['/ws/b.md', '/ws/c.md'])
+    await pressBackspace()
+    await vi.waitFor(() => expect(trashed()).toEqual(['/ws/b.md', '/ws/c.md']))
+  })
+
   it('dragging a file inside a selected folder moves that folder', async () => {
     await cmdClick('dir')
     await cmdClick('x.md')

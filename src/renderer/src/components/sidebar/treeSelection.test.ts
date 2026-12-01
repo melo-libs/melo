@@ -66,6 +66,11 @@ describe('workspace row selection', () => {
     const inner = dir.children![0]
     const sibling: FileNode = { id: '/w/dir2/b.md', name: 'b.md', kind: 'md' }
     expect(outermostNodes([inner, dir, sibling])).toEqual([dir, sibling])
+    const deep: FileNode = { id: '/w/dir/sub/deep/c.md', name: 'c.md', kind: 'md' }
+    expect(outermostNodes([deep, dir])).toEqual([dir])
+    const winDir: FileNode = { id: 'C:\\w\\dir', name: 'dir', kind: 'folder' }
+    const winFile: FileNode = { id: 'C:\\w\\dir\\a.md', name: 'a.md', kind: 'md' }
+    expect(outermostNodes([winFile, winDir])).toEqual([winDir])
   })
 
   it('keeps single-file shortcuts inactive for a group and resets on explicit navigation', () => {

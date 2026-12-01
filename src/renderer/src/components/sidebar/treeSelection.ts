@@ -1,6 +1,6 @@
 import type { FileNode } from './types'
 import { sortNodes, type TreeSortRule } from './treeOps'
-import { isInsidePath } from './moveDestination'
+import { parentFolderId } from './moveDestination'
 
 export interface TreeSelection {
   ids: ReadonlySet<string>
@@ -53,6 +53,16 @@ export function selectRows(
 /** Drop rows inside a selected folder: acting on the folder already covers
  *  them, and moving or trashing them separately would fail once it is gone. */
 export function outermostNodes(nodes: FileNode[]): FileNode[] {
-  const folders = nodes.filter((node) => node.kind === 'folder')
-  return nodes.filter((node) => !folders.some((folder) => isInsidePath(node.id, folder.id)))
+  // Walk each node's ancestors (O(n·depth)) rather than testing every pair.
+  const folders = new Set(nodes.filter((node) => node.kind === 'folder').map((node) => node.id))
+  const insideSelectedFolder = (id: string) => {
+    // parentFolderId returns the root itself at the top, which ends the walk.
+    for (let child = id, parent = parentFolderId(id); parent && parent !== child; ) {
+      if (folders.has(parent)) return true
+      child = parent
+      parent = parentFolderId(parent)
+    }
+    return false
+  }
+  return nodes.filter((node) => !insideSelectedFolder(node.id))
 }

@@ -43,7 +43,6 @@ import type { FileNode } from './types'
 import { cn } from '../../lib/cn'
 import { safeName } from '../../lib/safeName'
 import { outermostNodes, selectRows, visibleRows } from './treeSelection'
-import { isInsidePath } from './moveDestination'
 import { useFileActions } from './useFileActions'
 import './sidebar.scss'
 
@@ -355,14 +354,17 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     if ((!toggle && !event.shiftKey) || !rows.some((row) => row.id === node.id)) {
       return node.kind === 'folder' ? onToggle(node.id) : activateNote(node.id)
     }
-    // A folder highlighted by a plain click (which only expands it) must not
-    // silently join a selection started inside it: the group would collapse
-    // into that folder and act on all of its contents.
+    // A folder highlighted by a plain click only expanded it, so it must not
+    // silently join a new selection and take all of its contents along.
     const start = selection.anchor
       ? selection
       : {
           ...selection,
-          ids: new Set([...selection.ids].filter((id) => !isInsidePath(node.id, id))),
+          ids: new Set(
+            rows
+              .filter((row) => row.kind !== 'folder' && selection.ids.has(row.id))
+              .map((row) => row.id),
+          ),
         }
     setSelection(selectRows(start, rows, node.id, event.shiftKey))
     setActiveSmartId(null)
