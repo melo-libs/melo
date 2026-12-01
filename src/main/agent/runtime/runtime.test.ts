@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { RequestError } from '@agentclientprotocol/sdk'
 import { expect, it, vi } from 'vitest'
+import { apiModelConnection } from '../../../shared/agentApi'
 import { createRuntimeFactory } from './runtime'
 import { AcpConnection } from './acpConnection'
 import type { AcpConnectionOptions } from './acpConnection'
@@ -361,6 +362,66 @@ it('redacts credentials and maps authentication errors during background prepara
   } finally {
     await factory.close!()
     start.mockRestore()
+    vi.restoreAllMocks()
+  }
+})
+
+it('uses the conversation API model for both warmup and the next session, scoped to its connection', async () => {
+  const environment = new RuntimeEnvironment('unused')
+  vi.spyOn(environment, 'requireNode').mockResolvedValue(process.execPath)
+  vi.spyOn(environment, 'requireProvider').mockResolvedValue('/fixture/cli')
+  const start = vi.spyOn(AcpConnection, 'start').mockImplementation(
+    async () =>
+      ({
+        createSession: async () => ({ sessionId: 'fixture' }),
+        setConfigOption: async () => [],
+        closeSession: async () => {},
+        close: async () => {},
+      }) as unknown as AcpConnection,
+  )
+  const configuration = {
+    provider: 'claude',
+    access: 'api',
+    apiService: 'deepseek',
+    baseUrl: 'https://api.deepseek.com/anthropic',
+    model: 'deepseek-flash',
+    hasApiKey: true,
+  } as const
+  const factory = createRuntimeFactory({
+    environment,
+    codexLauncher: '',
+    configuration: () => configuration,
+    apiKey: () => 'fixture-key',
+    tools: async () => ({
+      config: { type: 'http', name: 'fixture', url: 'http://127.0.0.1:1234', headers: [] },
+      close: async () => {},
+    }),
+  })
+  const conversation = {
+    id: 'fixture',
+    workspaceRoot: process.cwd(),
+    title: '',
+    updatedAt: 1,
+    provider: configuration.provider,
+    apiModelConnection: apiModelConnection(configuration),
+    apiModel: 'deepseek-v4-pro',
+  }
+  try {
+    await factory.prepare!(conversation)
+    const runtime = await factory({
+      conversation,
+      signal: new AbortController().signal,
+      isActive: () => true,
+      authorize: async () => false,
+      onEvent: () => {},
+    })
+    expect(start).toHaveBeenCalledTimes(1)
+    expect(start.mock.calls[0][0].launch.env?.ANTHROPIC_MODEL).toBe(conversation.apiModel)
+    await runtime.close()
+    await factory.prepare!({ ...conversation, apiModelConnection: 'different endpoint' })
+    expect(start.mock.lastCall![0].launch.env?.ANTHROPIC_MODEL).toBe(configuration.model)
+  } finally {
+    await factory.close!()
     vi.restoreAllMocks()
   }
 })

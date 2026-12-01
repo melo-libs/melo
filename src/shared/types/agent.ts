@@ -62,6 +62,8 @@ export interface AgentHistorySearch {
 }
 
 export interface AgentConversation {
+  apiModel?: string | null
+  apiModelConnection?: string | null
   id: string
   title: string
   workspaceRoot: string
@@ -171,6 +173,7 @@ export type AgentCommand =
       apiKey?: string
       refresh?: boolean
     }
+  | { action: 'conversation-model'; conversationId: string; connection: string; model: string }
   | { action: 'test-connection'; provider: AgentProvider }
   | { action: 'set-access'; provider: AgentProvider; access: 'native' | 'api' }
   | { action: 'remove-api-key'; provider: AgentProvider }

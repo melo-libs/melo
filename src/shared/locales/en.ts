@@ -301,7 +301,7 @@ export const en = {
       'Saved in Melo. Applies to your next message; your CLI settings stay unchanged.',
     modelHelpLabel: 'About model settings',
     reasoningEffort: 'Reasoning effort',
-    apiModelHelp: 'Using the model saved in your API connection.',
+    apiModelHelp: 'Applies to the next message in this conversation.',
     fileUnavailable: 'This file is no longer in the workspace. It may have been moved or deleted.',
     followUpPlaceholder: 'Ask a follow-up…',
     close: 'Close conversation',

@@ -121,6 +121,12 @@ export class ConversationStore {
       );
       CREATE INDEX IF NOT EXISTS conversations_workspace ON conversations(workspaceRoot, updatedAt);
     `)
+    const conversationColumns = this.db.pragma('table_info(conversations)') as { name: string }[]
+    if (!conversationColumns.some((column) => column.name === 'apiModel'))
+      this.db.transaction(() => {
+        this.db.exec('ALTER TABLE conversations ADD COLUMN apiModel TEXT')
+        this.db.exec('ALTER TABLE conversations ADD COLUMN apiModelConnection TEXT')
+      })()
     const changeColumns = this.db.pragma('table_info(changes)') as { name: string }[]
     if (!changeColumns.some((column) => column.name === 'batchId'))
       this.db.exec('ALTER TABLE changes ADD COLUMN batchId TEXT')
@@ -308,13 +314,15 @@ export class ConversationStore {
     const conversation = {
       id: randomUUID(),
       title: '',
+      apiModel: null,
+      apiModelConnection: null,
       workspaceRoot,
       provider,
       updatedAt: Date.now(),
     }
     this.db
       .prepare(
-        'INSERT INTO conversations VALUES (@id, @title, @workspaceRoot, @provider, @updatedAt)',
+        'INSERT INTO conversations (id,title,workspaceRoot,provider,updatedAt) VALUES (@id, @title, @workspaceRoot, @provider, @updatedAt)',
       )
       .run(conversation)
     return conversation
@@ -359,9 +367,13 @@ export class ConversationStore {
     this.db.transaction(() => {
       this.db
         .prepare(
-          'UPDATE conversations SET title=@title, provider=@provider, updatedAt=@updatedAt WHERE id=@id',
+          'UPDATE conversations SET title=@title, provider=@provider, updatedAt=@updatedAt, apiModel=@apiModel, apiModelConnection=@apiModelConnection WHERE id=@id',
         )
-        .run(conversation)
+        .run({
+          ...conversation,
+          apiModel: conversation.apiModel ?? null,
+          apiModelConnection: conversation.apiModelConnection ?? null,
+        })
       const write = this.db.prepare(
         'INSERT INTO messages (conversationId, id, role, content, toolStatus, createdAt, context, presentation) VALUES (@conversationId, @id, @role, @content, @toolStatus, @createdAt, @context, @presentation) ON CONFLICT(conversationId,id) DO UPDATE SET content=excluded.content, toolStatus=excluded.toolStatus, context=excluded.context, presentation=excluded.presentation',
       )
