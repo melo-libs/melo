@@ -257,6 +257,30 @@ describe('AgentService lifecycle', () => {
     await vi.waitFor(() => expect(prompt).toHaveBeenCalledOnce())
   })
 
+  it('keeps the previous API model for the next turn when saving a selection fails', async () => {
+    const publish = vi.fn()
+    service = new AgentService(store, memory, factory, publish)
+    const { id } = service.create(root, 'claude').conversation
+    service.setApiModel(id, 'connection-a', 'model-a')
+    publish.mockClear()
+    vi.spyOn(store, 'save').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+
+    expect(() => service.setApiModel(id, 'connection-b', 'model-b')).toThrow('disk full')
+    expect(publish).not.toHaveBeenCalled()
+    const previous = { apiModelConnection: 'connection-a', apiModel: 'model-a' }
+    expect(store.get(id)).toMatchObject(previous)
+    service.send(id, 'Continue', {})
+    await vi.waitFor(() => expect(service.open(id).status).toBe('idle'))
+    expect(request.conversation).toMatchObject(previous)
+
+    const next = { apiModelConnection: 'connection-b', apiModel: 'model-b' }
+    service.setApiModel(id, 'connection-b', 'model-b')
+    expect(store.get(id)).toMatchObject(next)
+    expect(publish.mock.lastCall![0].conversation).toMatchObject(next)
+  })
+
   it('switches harnesses within a conversation without replacing its history or memory', async () => {
     await memory.write(root, 'user', 'Prefer short answers.')
     const view = service.create(root, 'claude')

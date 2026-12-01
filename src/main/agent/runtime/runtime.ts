@@ -1,5 +1,6 @@
 import { RequestError, type McpServer, type SessionNotification } from '@agentclientprotocol/sdk'
-import type { AgentConfiguration } from '../../../shared/types/agent'
+import { conversationConfiguration } from '../../../shared/agentApi'
+import type { AgentConfiguration, AgentConversation } from '../../../shared/types/agent'
 import type { AgentRuntime, RuntimeFactory, RuntimeRequest } from '../agentTypes'
 import { RuntimeEnvironment } from './runtimeEnvironment'
 import { HarnessProcess } from './harnessProcess'
@@ -40,31 +41,25 @@ export function createRuntimeFactory(options: {
       options.onApiAuthenticationFailed?.(configuration, apiKey)
     return result
   }
-  const prepareConfiguration = async (
-    provider: AgentConfiguration['provider'],
-    signal: AbortSignal,
-  ) => {
-    let configuration = options.configuration(provider)
-    if (configuration.access === 'native' && options.nativePreferences) {
-      const native = await options.nativePreferences(provider, signal)
-      signal.throwIfAborted()
-      configuration = { ...configuration, native }
-    }
-    return configuration
+  const configurationFor = (conversation: AgentConversation) =>
+    conversationConfiguration(options.configuration(conversation.provider), conversation)
+  const prepareConfiguration = async (configuration: AgentConfiguration, signal: AbortSignal) => {
+    if (configuration.access !== 'native' || !options.nativePreferences) return configuration
+    const native = await options.nativePreferences(configuration.provider, signal)
+    signal.throwIfAborted()
+    return { ...configuration, native }
   }
   let preparation = new AbortController()
   const create: RuntimeFactory = async (request) => {
     request.signal.throwIfAborted()
-    let configuration = options.configuration(request.conversation.provider)
+    let configuration = configurationFor(request.conversation)
     if (configuration.provider !== request.conversation.provider)
       throw new Error('AGENT_PROVIDER_CHANGED')
     const apiKey =
       configuration.access === 'api' ? options.apiKey(configuration.provider) : undefined
     const output = runtimeOutput(apiKey)
     try {
-      if (configuration.access === 'native' && options.nativePreferences) {
-        configuration = await prepareConfiguration(configuration.provider, request.signal)
-      }
+      configuration = await prepareConfiguration(configuration, request.signal)
     } catch (error) {
       throw failure(error, configuration, apiKey)
     }
@@ -233,11 +228,11 @@ export function createRuntimeFactory(options: {
   }
   create.prepare = async (conversation) => {
     const signal = preparation.signal
-    let configuration = options.configuration(conversation.provider)
+    let configuration = configurationFor(conversation)
     const apiKey =
       configuration.access === 'api' ? options.apiKey(configuration.provider) : undefined
     try {
-      configuration = await prepareConfiguration(conversation.provider, signal)
+      configuration = await prepareConfiguration(configuration, signal)
       signal.throwIfAborted()
       await host.prepare({
         environment: options.environment,

@@ -269,7 +269,7 @@ export const zhCN: LocaleDict = {
     nativeModelHelp: '仅在 Melo 中保存，下次发送时生效，不影响 Terminal 中的设置。',
     modelHelpLabel: '模型设置说明',
     reasoningEffort: '思考强度',
-    apiModelHelp: '使用 API 连接中设置的模型。',
+    apiModelHelp: '从本次对话的下一条消息起使用所选模型。',
     fileUnavailable: '工作区里找不到这个文件，可能已移动或删除。',
     followUpPlaceholder: '继续问…',
     close: '关闭对话窗口',

@@ -25,8 +25,14 @@ it('migrates existing conversations and preserves each question’s quoted conte
     store.save(conversation, [
       { id: 'quoted', role: 'user', content: 'What does this mean?', context, createdAt: 2 },
     ])
+    store.save({ ...conversation, apiModel: 'another-model', apiModelConnection: 'connection' }, [])
     store.close()
     store = new ConversationStore(file)
+    expect(store.get(conversation.id)).toMatchObject({
+      apiModel: 'another-model',
+      apiModelConnection: 'connection',
+    })
+    expect(store.get('old').apiModel).toBeNull()
     expect(store.messages(conversation.id)[0].context).toEqual(context)
     expect(store.messages('old')[0].content).toBe('First question')
   } finally {

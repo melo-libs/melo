@@ -28,7 +28,13 @@ import { testAgentApi, validateAgentApi } from '../agent/runtime/apiConnection'
 import { checkNativeAuthentication } from '../agent/runtime/nativeAuthentication'
 import { NativeModels } from '../agent/runtime/nativeModels'
 import { ApiModels } from '../agent/runtime/apiModels'
-import { AGENT_API_SERVICES, canReuseAgentApiKey } from '../../shared/agentApi'
+import {
+  AGENT_API_SERVICES,
+  apiModelConnection,
+  canReuseAgentApiKey,
+  savedAgentApiService,
+  validateAgentApiModel,
+} from '../../shared/agentApi'
 import { FileIntake } from '../agent/storage/fileIntake'
 import { getClipboardFiles } from '../api/fileOperations/clipboardOperations'
 import { fileThumbnail } from '../libs/fileThumbnail'
@@ -62,6 +68,12 @@ const COMMAND = z.discriminatedUnion('action', [
     baseUrl: z.string().max(2048),
     apiKey: z.string().max(4096).optional(),
     refresh: z.boolean().optional(),
+  }),
+  z.object({
+    action: z.literal('conversation-model'),
+    conversationId: id,
+    connection: z.string().max(8192),
+    model: z.string().min(1).max(256),
   }),
   z.object({ action: z.literal('test-connection'), provider }),
   z.object({ action: z.literal('set-access'), provider, access: z.enum(['native', 'api']) }),
@@ -472,6 +484,28 @@ export function setupAgentIPC(): void {
             setup: await setup(service.open(command.conversationId).conversation.provider),
           }
           break
+        case 'conversation-model': {
+          const { provider } = service.open(command.conversationId).conversation
+          const config = settings.get(provider)
+          if (
+            configurationBusy ||
+            config.access !== 'api' ||
+            apiModelConnection(config) !== command.connection
+          )
+            throw new Error('AGENT_CONFIGURATION_BUSY')
+          const model = validateAgentApiModel(
+            savedAgentApiService(provider, config.baseUrl, config.apiService),
+            command.model,
+          )
+          result = {
+            view: service.setApiModel(
+              command.conversationId,
+              command.connection,
+              model === config.model ? null : model,
+            ),
+          }
+          break
+        }
         case 'api-models': {
           const saved = settings.get(command.provider)
           const key =

@@ -1,3 +1,5 @@
+import { parseHTML } from 'linkedom'
+import { agentCommand } from '../../store/agent'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -5,6 +7,7 @@ import type { AgentSetup } from '@shared/types/agent'
 import { Select } from '../ui/Select'
 import { AgentModelMenu } from './AgentModelMenu'
 
+vi.mock('../../store/agent', () => ({ agentCommand: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('./agentError', () => ({ agentErrorText: (message: string) => message }))
 vi.mock('../ui/Select', () => ({ Select: vi.fn(() => null) }))
@@ -200,7 +203,7 @@ it('shows cached controls and refreshes the catalog only when a menu opens', () 
   expect(onChange).toHaveBeenCalledWith('thought_level', 'high')
 })
 
-it('does not show unsupported reasoning controls after discovery, or fetch native controls for API access', () => {
+it('does not show unsupported reasoning controls after discovery', () => {
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
@@ -213,30 +216,61 @@ it('does not show unsupported reasoning controls after discovery, or fetch nativ
   )
   expect(Select).toHaveBeenCalledTimes(1)
   expect(vi.mocked(Select).mock.calls[0][0].options).toEqual([])
-  vi.mocked(Select).mockClear()
-  renderToStaticMarkup(
-    createElement(AgentModelMenu, {
-      setup: {
-        ...setup,
-        configuration: {
-          ...setup.configuration,
-          access: 'api',
-          apiService: 'deepseek',
-          model: 'api-model',
-        },
-      },
-      modelLoad: { status: 'error', message: 'Old native error' },
-      disabled: false,
-      onLoad,
-      onChange: vi.fn(),
-    }),
-  )
-  expect(Select).toHaveBeenCalledTimes(1)
-  const model = vi.mocked(Select).mock.calls[0][0]
-  expect(model.value).toBe('api-model')
-  expect(model.icon).toBeUndefined()
-  expect(model.loading).toBe(false)
-  expect(model.action).toBeUndefined()
-  model.onOpenChange!(true)
-  expect(onLoad).not.toHaveBeenCalled()
+})
+
+it('opens the configured API service catalog and selects another model for chat', async () => {
+  const { window } = parseHTML('<html><body><div id="root"></div></body></html>')
+  vi.stubGlobal('window', window)
+  vi.stubGlobal('document', window.document)
+  const { createRoot } = await import('react-dom/client')
+  const { flushSync } = await import('react-dom')
+  const root = createRoot(window.document.getElementById('root')!)
+  const onChange = vi.fn(),
+    onLoad = vi.fn()
+  const baseUrl = 'https://api.deepseek.com/anthropic'
+  const ids = ['deepseek-flash', 'deepseek-v4-pro']
+  vi.mocked(agentCommand).mockResolvedValue({
+    apiCatalog: { source: 'remote', models: ids.map((id) => ({ id, label: id })) },
+  })
+  const props = () => vi.mocked(Select).mock.lastCall![0]
+  try {
+    flushSync(() =>
+      root.render(
+        createElement(AgentModelMenu, {
+          setup: {
+            ...setup,
+            configuration: {
+              provider: 'claude',
+              access: 'api',
+              baseUrl,
+              apiService: 'deepseek',
+              hasApiKey: true,
+              model: ids[0],
+            },
+          },
+          disabled: false,
+          modelLoad: { status: 'error', message: 'Old native error' },
+          onChange,
+          onLoad,
+        }),
+      ),
+    )
+    expect(props().displayValue).toBe(ids[0])
+    expect(agentCommand).not.toHaveBeenCalled()
+    flushSync(() => props().onOpenChange!(true))
+    await vi.waitFor(() => expect(props().options.map((item) => item.value)).toEqual(ids))
+    expect(agentCommand).toHaveBeenCalledWith({
+      action: 'api-models',
+      provider: 'claude',
+      baseUrl,
+      apiService: 'deepseek',
+      refresh: false,
+    })
+    props().onChange!(ids[1])
+    expect(onChange).toHaveBeenCalledWith('model', ids[1])
+    expect(onLoad).not.toHaveBeenCalled()
+  } finally {
+    flushSync(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
 })

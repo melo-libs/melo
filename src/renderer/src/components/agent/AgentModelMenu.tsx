@@ -1,8 +1,44 @@
 import { useTranslation } from 'react-i18next'
+import { savedAgentApiService } from '@shared/agentApi'
+import { useAgentApiModelSelect } from './useAgentApiModelSelect'
 import { Select } from '../ui/Select'
 import type { AgentModelControl, AgentSetup } from '@shared/types/agent'
 import type { AgentModelLoadState } from '../../store/agent'
 import { agentErrorText } from './agentError'
+
+function ApiChatModelMenu({
+  configuration,
+  disabled,
+  onChange,
+}: {
+  configuration: AgentSetup['configuration']
+  disabled: boolean
+  onChange(value: string): void
+}) {
+  const { t } = useTranslation()
+  const { provider, baseUrl, apiService, model, hasApiKey } = configuration
+  const { selectProps } = useAgentApiModelSelect({
+    provider,
+    baseUrl,
+    apiService: savedAgentApiService(provider, baseUrl, apiService),
+    model,
+    hasKey: hasApiKey,
+  })
+  return (
+    <Select
+      {...selectProps}
+      className="agent-picker agent-model"
+      contentClassName="agent-picker-menu"
+      side="top"
+      align="start"
+      label={t('agent.model')}
+      disabled={disabled || !hasApiKey}
+      description={t('agent.apiModelHelp')}
+      descriptionLabel={t('agent.modelHelpLabel')}
+      onChange={onChange}
+    />
+  )
+}
 
 export function AgentModelMenu({
   setup,
@@ -19,20 +55,21 @@ export function AgentModelMenu({
 }) {
   const { t } = useTranslation()
   const configuration = setup?.configuration
-  const native = configuration?.access === 'native'
-  const preferences = native ? configuration.native : undefined
-  const unknown = !setup || (native && !preferences && setup.nativeControls === undefined)
-  const failed = modelLoad.status === 'error' && native
-  const loading = !setup || (native && (modelLoad.status === 'loading' || (unknown && !failed)))
-  const modelControl = native
-    ? setup?.nativeControls?.find((option) => option.category === 'model')
-    : undefined
-  const effort = native
-    ? setup?.nativeControls?.find((option) => option.category === 'thought_level')
-    : undefined
-  const model = native
-    ? (preferences?.model ?? modelControl?.value ?? t('agent.automaticModel'))
-    : configuration?.model || t('agent.automaticModel')
+  if (configuration?.access === 'api')
+    return (
+      <ApiChatModelMenu
+        configuration={configuration}
+        disabled={disabled}
+        onChange={(value) => onChange('model', value)}
+      />
+    )
+  const preferences = configuration?.native
+  const unknown = !setup || (!preferences && setup.nativeControls === undefined)
+  const failed = modelLoad.status === 'error'
+  const loading = !setup || modelLoad.status === 'loading' || (unknown && !failed)
+  const modelControl = setup?.nativeControls?.find((option) => option.category === 'model')
+  const effort = setup?.nativeControls?.find((option) => option.category === 'thought_level')
+  const model = preferences?.model ?? modelControl?.value ?? t('agent.automaticModel')
   const modelLabel =
     preferences?.modelLabel ??
     modelControl?.options.find((option) => option.value === model)?.label ??
@@ -43,7 +80,7 @@ export function AgentModelMenu({
     effort?.options.find((option) => option.value === effortValue)?.label ??
     effortValue
   const loadOnOpen = (open: boolean) => {
-    if (open && native && modelLoad.status === 'idle') onLoad()
+    if (open && setup && modelLoad.status === 'idle') onLoad()
   }
   return (
     <>
@@ -55,13 +92,7 @@ export function AgentModelMenu({
         label={t('agent.model')}
         value={model}
         displayValue={unknown ? undefined : modelLabel}
-        options={
-          !setup || failed
-            ? []
-            : native
-              ? (modelControl?.options ?? [])
-              : [{ value: model, label: model }]
-        }
+        options={failed ? [] : (modelControl?.options ?? [])}
         loading={loading}
         placeholder={t('agent.model')}
         emptyText={failed ? agentErrorText(modelLoad.message) : t('agent.loadingModelOptions')}
@@ -70,9 +101,7 @@ export function AgentModelMenu({
           if (modelControl) onChange('model', value)
         }}
         disabled={!setup || disabled}
-        description={
-          unknown ? undefined : native ? t('agent.nativeModelHelp') : t('agent.apiModelHelp')
-        }
+        description={unknown ? undefined : t('agent.nativeModelHelp')}
         descriptionLabel={t('agent.modelHelpLabel')}
         action={
           failed

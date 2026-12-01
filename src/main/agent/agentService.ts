@@ -147,6 +147,21 @@ export class AgentService {
     return live.view
   }
 
+  setApiModel(id: string, connection: string, model: string | null): AgentView {
+    this.assertAvailable()
+    const view = this.open(id)
+    if (this.running) throw new Error('AGENT_CONFIGURATION_BUSY')
+    const conversation = {
+      ...view.conversation,
+      apiModel: model,
+      apiModelConnection: model ? connection : null,
+    }
+    this.store.save(conversation, [])
+    view.conversation = conversation
+    this.publish(structuredClone(view))
+    return view
+  }
+
   send(id: string, text: string, context: AgentContext): AgentView {
     this.assertAvailable()
     this.open(id)

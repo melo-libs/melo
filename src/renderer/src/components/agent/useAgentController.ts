@@ -3,6 +3,7 @@ import { useAtom, useAtomValue } from 'jotai'
 import type {
   AgentCommand,
   AgentContext,
+  AgentConversation,
   AgentModelControl,
   AgentProvider,
   AgentSetup,
@@ -23,11 +24,13 @@ import {
 import { workspacePathAtom } from '../../store/workspace'
 import { activeTabIdAtom } from '../../store/editor'
 import { appStore } from '../../store/appStore'
+import { apiModelConnection, conversationConfiguration } from '@shared/agentApi'
 import { agentErrorText } from './agentError'
 
-const preparationKey = (id: string, { configuration: c }: AgentSetup) =>
-  JSON.stringify([
-    id,
+const preparationKey = (conversation: AgentConversation, { configuration }: AgentSetup) => {
+  const c = conversationConfiguration(configuration, conversation)
+  return JSON.stringify([
+    conversation.id,
     c.provider,
     c.access,
     c.baseUrl,
@@ -36,6 +39,7 @@ const preparationKey = (id: string, { configuration: c }: AgentSetup) =>
     c.native?.model,
     c.native?.effort,
   ])
+}
 
 /** Conversation commands and loading state; geometry and scroll stay with the view. */
 export function useAgentController() {
@@ -196,7 +200,7 @@ export function useAgentController() {
       !connected
     )
       return
-    const key = preparationKey(view.conversation.id, setup)
+    const key = preparationKey(view.conversation, setup)
     if (prepared.current === key || preparing.current === key) return
     prepared.current = key
     preparing.current = key
@@ -204,7 +208,7 @@ export function useAgentController() {
     void agentCommand({ action: 'prepare', conversationId: view.conversation.id })
       .then((response) => {
         if (preparing.current !== key) return
-        if (response.setup) prepared.current = preparationKey(view.conversation.id, response.setup)
+        if (response.setup) prepared.current = preparationKey(view.conversation, response.setup)
         setPreparation({ status: 'idle' })
       })
       .catch((error: Error) => {
@@ -346,10 +350,23 @@ export function useAgentController() {
       pendingModels.current.delete(provider)
     }
   }
-  const changeModel = (category: AgentModelControl['category'], value: string) =>
+  const changeModel = (category: AgentModelControl['category'], value: string) => {
+    if (setup?.configuration.access === 'api') {
+      if (view && category === 'model')
+        void perform(() =>
+          agentCommand({
+            action: 'conversation-model',
+            conversationId: view.conversation.id,
+            connection: apiModelConnection(setup.configuration),
+            model: value,
+          }),
+        )
+      return
+    }
     void perform(() =>
       agentCommand({ action: 'native-option', provider: selectedProvider, category, value }),
     )
+  }
 
   const loadHistory = (cursor: Omit<Extract<AgentCommand, { action: 'history' }>, 'action'> = {}) =>
     perform(() => agentCommand({ action: 'history', ...cursor }))
@@ -385,7 +402,12 @@ export function useAgentController() {
     catalog &&
     catalog.model === setup.configuration.native?.model
       ? { ...setup, nativeControls: catalog.controls }
-      : setup
+      : setup?.configuration.access === 'api' && view
+        ? {
+            ...setup,
+            configuration: conversationConfiguration(setup.configuration, view.conversation),
+          }
+        : setup
   return {
     state,
     setWindow,

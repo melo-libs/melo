@@ -1,4 +1,4 @@
-import type { AgentProvider } from './types/agent'
+import type { AgentConfiguration, AgentConversation, AgentProvider } from './types/agent'
 
 export const AGENT_API_SERVICES = [
   'anthropic',
@@ -262,6 +262,25 @@ export function normalizeAgentApiUrl(provider: AgentProvider, value: string): st
   }
   return trimmed
 }
+export function apiModelConnection({ provider, apiService, baseUrl }: AgentConfiguration): string {
+  return JSON.stringify([
+    provider,
+    savedAgentApiService(provider, baseUrl, apiService),
+    normalizeAgentApiUrl(provider, baseUrl),
+  ])
+}
+
+export function conversationConfiguration(
+  configuration: AgentConfiguration,
+  conversation: AgentConversation,
+): AgentConfiguration {
+  return configuration.access === 'api' &&
+    conversation.apiModel &&
+    conversation.apiModelConnection === apiModelConnection(configuration)
+    ? { ...configuration, model: conversation.apiModel }
+    : configuration
+}
+
 export function canReuseAgentApiKey(
   provider: AgentProvider,
   saved: { baseUrl: string; apiService?: AgentApiServiceId },
