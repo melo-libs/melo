@@ -14,7 +14,7 @@
 
   /* Type scale — editor body */
   /* Display ladder compressed one notch from the design's 40/32 (title/H1):
-     large hanzi titles wrapped to 2-3 lines and dominated the 576px measure. */
+     large hanzi titles wrapped to 2-3 lines and dominated the original 576px measure. */
   --fs-h1: calc(var(--fs-body) * 1.75);
   --fs-h2: calc(var(--fs-body) * 1.5);
   /* 20 (not the design's 19) keeps the scale on clean steps: 16/20/24/32/40. */

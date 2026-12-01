@@ -8,8 +8,10 @@
 /* The selected reading face applies to body text and headings as one
    typographic system. Quotes keep their distinct voice below. */
 .ed-page {
-  /* Keep the same amount of text per line as the reading size changes. */
-  --reading-measure: 36;
+  /* Keep the same amount of text per line as the reading size changes.
+     42 ems is 672px at the default 16px: about 42 hanzi or 80 Latin
+     characters per line, close to the ~700px columns of other editors. */
+  --reading-measure: 42;
   --page-inset: 72px;
   max-width: calc(var(--fs-body) * var(--reading-measure) + 2 * var(--page-inset));
   margin: 0 auto;
@@ -23,10 +25,10 @@
   padding-top: 32px;
 }
 .ed-page[data-width='narrow'] {
-  --reading-measure: 29.75;
+  --reading-measure: 34;
 }
 .ed-page[data-width='wide'] {
-  --reading-measure: 46;
+  --reading-measure: 52;
 }
 .ed-page[data-width='full'] {
   /* Wider than every fixed step at ANY window size: uncap the measure and
