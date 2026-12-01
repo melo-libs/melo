@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.3.1](https://github.com/melo-libs/melo/compare/v2.3.0...v2.3.1) (2026-12-01)
+
+- Select folders and files together in the sidebar to move them or send them to the Trash. Press Escape or click empty space below the tree to clear a selection.
+- Review release notes and choose when to download an update.
+- Restore the main window’s size and position, use more of the available screen height on first launch, and give documents a wider default reading area.
+- Match the native macOS sidebar to Melo’s selected theme when it differs from the system appearance.
+
 ## [2.3.0](https://github.com/melo-libs/melo/compare/v2.2.0...v2.3.0) (2026-12-01)
 
 - Select and move multiple files together in the sidebar. Create notes and folders directly inside a folder using its row actions.
