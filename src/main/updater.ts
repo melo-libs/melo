@@ -26,7 +26,6 @@ const updaterEnabled = app.isPackaged || updaterTestMode
 // Runtime environment variables must not enable native installation for ad-hoc builds.
 const nativeMacUpdates = app.isPackaged && supportsNativeMacUpdates(app.getAppPath())
 const manualUpdateInstall = process.platform === 'darwin' && !updaterTestMode && !nativeMacUpdates
-const PROMPTED_VERSION_KEY = 'updatePromptedVersion'
 
 export class UpdateManager {
   private mainWindow: BrowserWindow | null = null
@@ -42,7 +41,6 @@ export class UpdateManager {
   private cancellationToken: UpdateCheckResult['cancellationToken']
   private opening: Promise<void> | null = null
   private installer: DownloadedMacUpdate | null = null
-  private promptedVersion = preferences.get<string>(PROMPTED_VERSION_KEY)
 
   public constructor(
     private readonly updater: AppUpdater | null,
@@ -244,16 +242,7 @@ export class UpdateManager {
       this.cancellationToken = result.cancellationToken
       const release = updateRelease(info)
       this.setState({ check: 'idle', release })
-      if (!this.promptedVersion || isNewerVersion(info.version, this.promptedVersion)) {
-        this.promptedVersion = info.version
-        preferences.set(PROMPTED_VERSION_KEY, info.version)
-        if (!manual) openUpdateWindow(false, true)
-      }
-      if (getSettings().autoUpdate && this.state.ready?.release.version !== info.version) {
-        void this.downloadAvailableUpdate().catch((error) => {
-          console.error('Update download failed:', error)
-        })
-      }
+      if (!manual) openUpdateWindow(false, true)
     } catch (error) {
       if (ignoreRevision !== this.ignoreRevision) return
       console.error('Update check failed:', error)

@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   resize: vi.fn(),
   send: vi.fn(),
   preferences: new Map<string, string>(),
-  autoUpdate: true,
   menu: { visible: false },
 }))
 vi.mock('electron', async () => ({
@@ -45,7 +44,7 @@ vi.mock('./preferences', () => ({
     set: (key: string, value: string) => mocks.preferences.set(key, value),
   },
 }))
-vi.mock('./settings', () => ({ getSettings: () => ({ autoUpdate: mocks.autoUpdate }) }))
+vi.mock('./settings', () => ({ getSettings: () => ({ autoUpdate: true }) }))
 vi.mock('./language', () => ({ resolveLanguage: () => 'en' }))
 vi.mock('./macUpdate', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./macUpdate')>()),
@@ -106,7 +105,6 @@ beforeEach(() => {
   vi.resetAllMocks()
   nativeUpdater.removeAllListeners()
   mocks.preferences.clear()
-  mocks.autoUpdate = true
   mocks.menu.visible = false
   mocks.download.mockResolvedValue(installer)
   mocks.verify.mockResolvedValue(true)
@@ -129,21 +127,22 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(updater.quitAndInstall).not.toHaveBeenCalled()
     expect(updater.autoInstallOnAppQuit).toBe(false)
   })
-  it('does not repeatedly prompt on timed checks, even across restarts', async () => {
+  it('offers a deferred release again on scheduled checks, including after restart', async () => {
     const { manager } = makeManager()
     await manager.checkForUpdates()
-    await manager.downloadAvailableUpdate()
     await manager.checkForUpdates()
-    const next = makeManager().manager
-    await next.checkForUpdates()
-    await next.downloadAvailableUpdate()
-    expect(mocks.window).toHaveBeenCalledOnce()
+    await makeManager().manager.checkForUpdates()
+    expect(mocks.window.mock.calls).toEqual([
+      [false, true],
+      [false, true],
+      [false, true],
+    ])
+    expect(mocks.download).not.toHaveBeenCalled()
   })
   it('manual checks focus the window and still check the server with an older installer cached', async () => {
     const { manager, updater } = makeManager()
     await manager.checkForUpdates()
     await manager.downloadAvailableUpdate()
-    mocks.autoUpdate = false
     const newer = {
       ...info,
       version: '2.0.3',
@@ -189,6 +188,7 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     })
     const { manager, updater } = makeManager()
     await manager.checkForUpdates()
+    const first = manager.downloadAvailableUpdate()
     await vi.waitFor(() =>
       expect(manager.getState().download).toEqual({
         status: 'downloading',
@@ -203,7 +203,7 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(updater.checkForUpdates).toHaveBeenCalledOnce()
     expect(mocks.download).toHaveBeenCalledOnce()
     complete(installer)
-    await second
+    await Promise.all([first, second])
     expect(manager.getState().ready?.release.version).toBe('2.0.2')
   })
   it('restores a verified installer before a check, even offline, without automatically reopening the prompt', async () => {
@@ -223,14 +223,24 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
       log.mockRestore()
     }
   })
-  it('respects disabled background downloads but permits an explicit download', async () => {
-    mocks.autoUpdate = false
-    const { manager } = makeManager()
-    await manager.checkForUpdates(true)
-    expect(mocks.download).not.toHaveBeenCalled()
-    await manager.downloadAvailableUpdate()
-    expect(mocks.download).toHaveBeenCalledOnce()
-  })
+  it.each([false, true])(
+    'waits for an explicit download after checking (manual=%s)',
+    async (manual) => {
+      const { manager, updater } = makeManager(info, false)
+      await manager.checkForUpdates(manual)
+      // A background download queued by the check can start after its promise resolves.
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      expect(manager.getState()).toMatchObject({
+        release: { version: info.version },
+        download: { status: 'idle' },
+        ready: null,
+      })
+      expect(updater.autoDownload).toBe(false)
+      expect(updater.downloadUpdate).not.toHaveBeenCalled()
+      await manager.downloadAvailableUpdate()
+      expect(updater.downloadUpdate).toHaveBeenCalledOnce()
+    },
+  )
   it('honors previously ignored versions only for automatic checks', async () => {
     mocks.preferences.set('ignoredVersion', '2.0.2')
     const { manager } = makeManager()
@@ -249,7 +259,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
       files: info.files.map((file) => ({ ...file, url: file.url.replace('2.0.2', '2.0.3') })),
     }
     const { manager } = makeManager(newer)
-    mocks.autoUpdate = false
     await manager.checkForUpdates(true)
     mocks.download.mockRejectedValueOnce(new Error('Offline'))
     await expect(manager.downloadAvailableUpdate()).rejects.toThrow()
@@ -260,7 +269,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(mocks.openPath).toHaveBeenCalledWith(installer.filePath)
   })
   it('allows retry after synchronous metadata errors and download errors', async () => {
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager({ ...info, files: [] })
     await manager.checkForUpdates(true)
     await expect(manager.downloadAvailableUpdate()).rejects.toThrow()
@@ -308,7 +316,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(manager.getState().ready?.release.version).toBe('2.0.2')
   })
   it('clears a missing installer error when a fresh check confirms no update is available', async () => {
-    mocks.autoUpdate = false
     mocks.load.mockResolvedValueOnce({ installer, release: updateRelease(info) })
     const { manager, updater } = makeManager()
     await manager.initialize()
@@ -329,7 +336,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     })
   })
   it('clears a missing installer failure before a fresh check, including an offline retry', async () => {
-    mocks.autoUpdate = false
     mocks.load.mockResolvedValueOnce({ installer, release: updateRelease(info) })
     const { manager, updater } = makeManager()
     await manager.initialize()
@@ -367,7 +373,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     }
   })
   it('supersedes an earlier open failure without discarding the verified installer', async () => {
-    mocks.autoUpdate = false
     mocks.load.mockResolvedValueOnce({ installer, release: updateRelease(info) })
     const { manager, updater } = makeManager()
     await manager.initialize()
@@ -400,7 +405,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(mocks.download).not.toHaveBeenCalled()
   })
   it('synchronizes compact and expanded content without creating windows for state changes', async () => {
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager()
     await manager.checkForUpdates(true)
     expect(mocks.window).toHaveBeenCalledWith(true, false)
@@ -517,7 +521,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     }
   })
   it('waits for pending metadata before downloading and never restores an ignored installer', async () => {
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager()
     await manager.checkForUpdates(true)
     const newer = {
@@ -570,7 +573,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     const downloading = manager.downloadAvailableUpdate()
     await vi.waitFor(() => expect(updater.downloadUpdate).toHaveBeenCalledOnce())
     manager.ignoreVersion(info.version)
-    mocks.autoUpdate = false
     const first = manager.checkForUpdates(true)
     const second = manager.checkForUpdates(true)
     finish([])
@@ -578,7 +580,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
   })
   it('discards a queued download and pending check when the offered version is ignored', async () => {
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager()
     await manager.checkForUpdates(true)
     let finish!: () => void
@@ -603,7 +604,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(manager.getState().check).toBe('idle')
   })
   it('starts a fresh manual check after Ignore instead of joining a superseded check', async () => {
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager()
     await manager.checkForUpdates(true)
     let finish!: () => void
@@ -629,7 +629,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(mocks.download).toHaveBeenCalledOnce()
   })
   it('does not surface a superseded check failure after Ignore', async () => {
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager()
     await manager.checkForUpdates(true)
     let fail!: (error: Error) => void
@@ -704,14 +703,12 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
   })
   it('offers a later release normally after skipping the preceding version', async () => {
     mocks.preferences.set('ignoredVersion', '2.0.2')
-    mocks.autoUpdate = false
     const { manager } = makeManager({ ...info, version: '2.0.3' })
     await manager.checkForUpdates()
     expect(manager.getState().release?.version).toBe('2.0.3')
     expect(mocks.window).toHaveBeenCalledWith(false, true)
   })
   it('rejects stale skip actions instead of changing the stored preference', async () => {
-    mocks.autoUpdate = false
     const { manager } = makeManager()
     await manager.checkForUpdates()
     expect(() => manager.ignoreVersion('2.0.1')).toThrow()
@@ -719,7 +716,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
   })
   it('honors a manual override that joins an automatic check for a skipped version', async () => {
     mocks.preferences.set('ignoredVersion', info.version)
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager()
     let complete!: (value: Awaited<ReturnType<AppUpdater['checkForUpdates']>>) => void
     vi.mocked(updater.checkForUpdates).mockImplementationOnce(
@@ -747,7 +743,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(mocks.window).not.toHaveBeenCalled()
   })
   it('cannot open a skipped package under an older version when skipping overlaps cache commit', async () => {
-    mocks.autoUpdate = false
     mocks.load.mockResolvedValueOnce({ installer, release: updateRelease(info) })
     const newer = {
       ...info,
@@ -774,7 +769,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
   })
   it('retains an explicitly offered skipped version across later automatic checks', async () => {
     mocks.preferences.set('ignoredVersion', info.version)
-    mocks.autoUpdate = false
     const { manager } = makeManager()
     await manager.checkForUpdates(true)
     mocks.download.mockRejectedValueOnce(new Error('Offline'))
@@ -784,7 +778,6 @@ describe.runIf(process.platform === 'darwin')('the macOS update flow', () => {
     expect(manager.getState().ready?.release.version).toBe(info.version)
   })
   it('does not offer an old native installer after its cache is replaced by a failed newer download', async () => {
-    mocks.autoUpdate = false
     const { manager, updater } = makeManager(info, false)
     await manager.checkForUpdates(true)
     await manager.downloadAvailableUpdate()
