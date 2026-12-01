@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.3.0](https://github.com/melo-libs/melo/compare/v2.2.0...v2.3.0) (2026-12-01)
+
+- Select and move multiple files together in the sidebar. Create notes and folders directly inside a folder using its row actions.
+- Fixed premature filename submission when confirming an IME candidate.
+- Show images inline in Agent conversations and improve Markdown emphasis and links to workspace files with spaces in their names.
+- Manage AI connections, conversation history and generated images in Settings. Switch between available API models during a conversation.
+- Prevent repeated approval cards after a request expires while honoring permissions already granted.
+- Adjust document font size independently of window zoom, including image captions. Refined the outline ticks and restored native zoom shortcuts.
+
 ## [2.2.0](https://github.com/melo-libs/melo/compare/v2.1.3...v2.2.0) (2026-11-12)
 
 - Added Mermaid diagrams with source editing, image copying, and inline zoom and pan.
