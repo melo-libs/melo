@@ -337,6 +337,9 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     if (node) void fileActions.moveNodes(moveSources(node), folderId)
   }
 
+  // Leaving a multi-selection returns to the default state: only the open document is selected.
+  const clearFileSelection = () => setSelectedId(activeTabId)
+
   const onSelectFile = (id: string, event: React.MouseEvent) => {
     const toggle = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
     if (!toggle && !event.shiftKey) return activateNote(id)
@@ -346,8 +349,23 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
 
   // The shortcuts advertised in the context menu, acting on the selected
   // row whenever focus isn't in an input, the editor, or an open overlay.
-  const keyCtx = useRef({ selectedId, tree, onAction, activeSmartId })
-  keyCtx.current = { selectedId, tree, onAction, activeSmartId }
+  const multiSelecting = selection.anchor !== null
+  const keyCtx = useRef({
+    selectedId,
+    tree,
+    onAction,
+    activeSmartId,
+    multiSelecting,
+    clearFileSelection,
+  })
+  keyCtx.current = {
+    selectedId,
+    tree,
+    onAction,
+    activeSmartId,
+    multiSelecting,
+    clearFileSelection,
+  }
 
   // Top-bar "More" menu routes document actions here so copy-link /
   // reveal / info / trash have exactly one implementation. Untitled tabs
@@ -373,6 +391,11 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
       )
         return
       const { selectedId: id, tree: cur, onAction: act, activeSmartId: smart } = keyCtx.current
+      if (e.key === 'Escape' && keyCtx.current.multiSelecting && !e.defaultPrevented) {
+        e.preventDefault()
+        keyCtx.current.clearFileSelection()
+        return
+      }
       if (!id || smart) return
       const node = findNode(cur, id)
       if (!node) return
@@ -575,6 +598,10 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
           if (!nodeId) return
           e.preventDefault()
           void onMoveNode(nodeId, workspacePath)
+        }}
+        // Clicking the blank area below the rows deselects, as in Finder.
+        onClick={(e) => {
+          if (e.target === e.currentTarget && multiSelecting) clearFileSelection()
         }}
       >
         {inlineCreate?.folderId === workspacePath && (
