@@ -140,6 +140,14 @@ async function run() {
   await expectStep('welcome')
   await page.evaluate(() => document.fonts.ready)
   assert.equal(await language.inputValue(), 'en')
+  if (process.platform === 'darwin') {
+    const nativeLabels = await app.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu()
+        .items[0].submenu.items.filter((item) => ['about', 'hide', 'quit'].includes(item.role))
+        .map((item) => item.label),
+    )
+    assert.deepEqual(nativeLabels, ['About Melo', 'Hide Melo', 'Quit Melo'])
+  }
   await language.focus()
   await language.selectOption('zh-CN')
   await page.getByRole('heading', { name: '你好，我是 Melo', exact: true }).waitFor()

@@ -164,14 +164,6 @@ async function run() {
   page.on('pageerror', (error) => logs.push(`[renderer:pageerror] ${error.stack ?? error}\n`))
 
   await page.locator('.sidebar').waitFor({ state: 'visible', timeout: 30000 })
-  if (process.platform === 'darwin') {
-    const nativeLabels = await app.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu()
-        .items[0].submenu.items.filter((item) => ['about', 'hide', 'quit'].includes(item.role))
-        .map((item) => item.label),
-    )
-    assert.deepEqual(nativeLabels, ['About Melo', 'Hide Melo', 'Quit Melo'])
-  }
   assert.equal(
     await page.locator('.ws-opener').count(),
     0,
@@ -211,9 +203,13 @@ async function run() {
     (await page.locator('.editor-content').boundingBox()).width,
     editorWidthBeforeContents,
   )
-  await contents.evaluate((element) =>
-    Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
-  )
+  const waitForOpenCard = () =>
+    waitUntil('card opening animation settles', () =>
+      contents.evaluate(
+        (el) => getComputedStyle(el).opacity === '1' && getComputedStyle(el).transform === 'none',
+      ),
+    )
+  await waitForOpenCard()
   const hoverCardBounds = await contents.boundingBox()
   const hoverAwayBounds = await page.locator('.ed-breadcrumb').boundingBox()
   // Locator actionability waits can exceed the close delay; exercise pointer travel directly.
@@ -314,7 +310,8 @@ async function run() {
       'repeated blank-space clicks must reuse the empty final paragraph',
     )
   }
-  await page.keyboard.type('Blank-click continuation.')
+  // Send one text edit: pauses between simulated keystrokes can create extra undo groups.
+  await page.keyboard.insertText('Blank-click continuation.')
   assert.equal(
     await prose.locator(':scope > p:last-child').innerHTML(),
     'Blank-click continuation.',
@@ -329,7 +326,9 @@ async function run() {
   await page.keyboard.press(`${modifier}+Z`)
   await waitUntil(
     'typing should undo normally',
-    async () => !(await prose.innerText()).includes('Blank-click continuation.'),
+    async () =>
+      (await prose.locator(':scope > p:last-child').textContent()) === '' ||
+      (await prose.innerText()) === beforeBlankClick,
   )
   // Typing may share the insertion's history group if it begins immediately.
   const separateInsertion = (await prose.locator(':scope > *').count()) > originalBlocks
@@ -589,11 +588,7 @@ async function run() {
   await outline.locator('.doc-outline-trigger').hover()
   await contents.waitFor({ state: 'visible' })
   assert.equal(await contents.locator('.doc-outline-item').count(), 81)
-  await waitUntil('card opening animation settles', () =>
-    contents.evaluate(
-      (el) => getComputedStyle(el).opacity === '1' && getComputedStyle(el).transform === 'none',
-    ),
-  )
+  await waitForOpenCard()
   if (outlineScreenshotPath) {
     await page.screenshot({ path: outlineScreenshotPath.replace('.png', '-dense.png') })
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
