@@ -1,7 +1,7 @@
 import { createStore } from 'jotai'
 import { describe, expect, it } from 'vitest'
 import { treeRowsAtom, treeSelectionAtom } from '../../store/workspace'
-import { countFiles, outermostNodes, selectRows, visibleRows } from './treeSelection'
+import { outermostNodes, selectRows, visibleRows } from './treeSelection'
 import type { FileNode } from './types'
 
 const file = (id: string): FileNode => ({ id, name: id, kind: 'md' })
@@ -66,20 +66,6 @@ describe('workspace row selection', () => {
     const inner = dir.children![0]
     const sibling: FileNode = { id: '/w/dir2/b.md', name: 'b.md', kind: 'md' }
     expect(outermostNodes([inner, dir, sibling])).toEqual([dir, sibling])
-  })
-
-  it('counts every file a selection would take with it', () => {
-    const nested: FileNode = {
-      id: 'outer',
-      name: 'outer',
-      kind: 'folder',
-      children: [
-        file('a'),
-        { id: 'inner', name: 'inner', kind: 'folder', children: [file('b'), file('c')] },
-        { id: 'empty', name: 'empty', kind: 'folder', children: [] },
-      ],
-    }
-    expect(countFiles([nested, file('z')])).toBe(4)
   })
 
   it('keeps single-file shortcuts inactive for a group and resets on explicit navigation', () => {

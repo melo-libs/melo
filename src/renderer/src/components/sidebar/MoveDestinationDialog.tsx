@@ -135,7 +135,7 @@ export const MoveDestinationDialog = ({
               <Dialog.Description>
                 {sources.length === 1
                   ? sources[0].name
-                  : t('moveDialog.fileCount', { count: sources.length })}
+                  : t('moveDialog.itemCount', { count: sources.length })}
               </Dialog.Description>
             </div>
             <Dialog.Close className="move-dialog-close" aria-label={t('moveDialog.close')}>

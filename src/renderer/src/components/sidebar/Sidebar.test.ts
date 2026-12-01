@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { IpcChannels } from '@shared/types/ipc'
 import { en } from '@shared/locales/en'
 import { appStore } from '../../store/appStore'
-import { activeTabIdAtom } from '../../store/editor'
+import { activeTabIdAtom, tabsAtom } from '../../store/editor'
 import { treeRowsAtom, workspacePathAtom, workspaceTreeAtom } from '../../store/workspace'
 import { Sidebar } from './Sidebar'
 import type { FileNode } from './types'
@@ -33,6 +33,7 @@ const tree: FileNode[] = [
   { id: '/ws/a.md', name: 'a.md', kind: 'md' },
   { id: '/ws/b.md', name: 'b.md', kind: 'md' },
   { id: '/ws/c.md', name: 'c.md', kind: 'md' },
+  { id: '/ws/other', name: 'other', kind: 'folder', children: [] },
 ]
 
 describe('sidebar multi-selection', () => {
@@ -68,12 +69,14 @@ describe('sidebar multi-selection', () => {
       },
     })
     Object.defineProperty(window, 'confirm', { configurable: true, value: confirm })
-    invoke.mockClear()
+    invoke.mockReset()
+    invoke.mockImplementation(async () => ({ success: true }))
     confirm.mockClear()
     store.set(treeRowsAtom, { ids: new Set<string>(), anchor: null })
     store.set(workspacePathAtom, '/ws')
     store.set(workspaceTreeAtom, tree)
     store.set(activeTabIdAtom, '/ws/a.md')
+    store.set(tabsAtom, [])
     const translation = createInstance()
     await translation.init({
       lng: 'en',
@@ -113,6 +116,25 @@ describe('sidebar multi-selection', () => {
       row(name).dispatchEvent(event('click', { metaKey: true }))
     })
   const selected = () => [...store.get(treeRowsAtom).ids].sort()
+  const trashed = () =>
+    invoke.mock.calls
+      .filter(([channel]) => channel === IpcChannels.InvokeDeleteFile)
+      .map(([, payload]) => (payload as { path: string }).path)
+      .sort()
+  const moved = () =>
+    invoke.mock.calls
+      .filter(([channel]) => channel === IpcChannels.InvokeMoveFile)
+      .map(([, payload]) => (payload as { sourcePath: string }).sourcePath)
+      .sort()
+  const drop = (source: string, target: string) =>
+    act(async () => {
+      const dataTransfer = { types: ['application/x-melo-node'], getData: () => source }
+      row(target).dispatchEvent(event('drop', { dataTransfer }))
+    })
+  const pressBackspace = () =>
+    act(async () => {
+      doc.body.dispatchEvent(event('keydown', { key: 'Backspace' }))
+    })
   const selectTwo = async () => {
     await cmdClick('b.md')
     await cmdClick('c.md')
@@ -164,12 +186,7 @@ describe('sidebar multi-selection', () => {
     await act(async () => {
       doc.body.dispatchEvent(event('keydown', { key: 'Backspace' }))
     })
-    expect(confirm).toHaveBeenCalledWith('Move 2 items, 3 files in total, to Trash?')
-    const trashed = () =>
-      invoke.mock.calls
-        .filter(([channel]) => channel === IpcChannels.InvokeDeleteFile)
-        .map(([, payload]) => (payload as { path: string }).path)
-        .sort()
+    expect(confirm).toHaveBeenCalledWith('Move the 2 selected items to Trash?')
     await vi.waitFor(() => expect(trashed()).toEqual(['/ws/c.md', '/ws/dir']))
   })
 
@@ -183,16 +200,6 @@ describe('sidebar multi-selection', () => {
   })
 
   it('moves a group into a folder, but refuses to drop it onto one of its own folders', async () => {
-    const drop = (source: string, target: string) =>
-      act(async () => {
-        const dataTransfer = { types: ['application/x-melo-node'], getData: () => source }
-        row(target).dispatchEvent(event('drop', { dataTransfer }))
-      })
-    const moved = () =>
-      invoke.mock.calls
-        .filter(([channel]) => channel === IpcChannels.InvokeMoveFile)
-        .map(([, payload]) => (payload as { sourcePath: string }).sourcePath)
-        .sort()
     await cmdClick('dir')
     await cmdClick('c.md')
     await drop('/ws/c.md', 'dir')
@@ -211,7 +218,6 @@ describe('sidebar multi-selection', () => {
     )
     await drop('/ws/c.md', 'dir')
     await vi.waitFor(() => expect(moved()).toEqual(['/ws/a.md', '/ws/c.md']))
-    invoke.mockImplementation(async () => ({ success: true }))
   })
 
   it('treats a folder selected with its own files as that one folder', async () => {
@@ -221,5 +227,57 @@ describe('sidebar multi-selection', () => {
       doc.body.dispatchEvent(event('keydown', { key: 'Backspace' }))
     })
     expect(confirm).toHaveBeenCalledWith('Move "dir" to Trash?')
+  })
+
+  it('does not pull in a folder highlighted by a plain click when ⌘-selecting inside it', async () => {
+    // A plain click on a folder only expands or collapses it, but highlights it too.
+    await act(async () => {
+      row('dir').dispatchEvent(event('click'))
+    })
+    await act(async () => {
+      row('dir').dispatchEvent(event('click'))
+    })
+    expect(selected()).toEqual(['/ws/dir'])
+    await cmdClick('x.md')
+    await cmdClick('y.md')
+    expect(selected()).toEqual(['/ws/dir/x.md', '/ws/dir/y.md'])
+    await pressBackspace()
+    expect(confirm).toHaveBeenCalledWith('Move the 2 selected items to Trash?')
+    await vi.waitFor(() => expect(trashed()).toEqual(['/ws/dir/x.md', '/ws/dir/y.md']))
+  })
+
+  it('dragging a file inside a selected folder moves that folder', async () => {
+    await cmdClick('dir')
+    await cmdClick('x.md')
+    await drop('/ws/dir/x.md', 'other')
+    await vi.waitFor(() => expect(moved()).toEqual(['/ws/dir']))
+  })
+
+  it('closes open notes inside a trashed folder, and keeps them when the trash fails', async () => {
+    const tab = (id: string) => ({
+      id,
+      title: id,
+      path: id,
+      dirty: false,
+      saveStatus: 'saved' as const,
+      lastSavedAt: null,
+    })
+    const openIds = () => store.get(tabsAtom).map((t) => t.id)
+    store.set(tabsAtom, [tab('/ws/dir/x.md'), tab('/ws/a.md')])
+    invoke.mockImplementation(async (channel: unknown) =>
+      channel === IpcChannels.InvokeDeleteFile
+        ? { success: false, error: 'denied' }
+        : { success: true },
+    )
+    await cmdClick('dir')
+    await cmdClick('c.md')
+    await pressBackspace()
+    await vi.waitFor(() => expect(trashed()).toEqual(['/ws/c.md', '/ws/dir']))
+    expect(openIds()).toEqual(['/ws/dir/x.md', '/ws/a.md'])
+
+    invoke.mockImplementation(async () => ({ success: true }))
+    store.set(treeRowsAtom, { ids: new Set(['/ws/dir', '/ws/c.md']), anchor: '/ws/c.md' })
+    await pressBackspace()
+    await vi.waitFor(() => expect(openIds()).toEqual(['/ws/a.md']))
   })
 })

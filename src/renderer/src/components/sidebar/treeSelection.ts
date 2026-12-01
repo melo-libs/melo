@@ -56,11 +56,3 @@ export function outermostNodes(nodes: FileNode[]): FileNode[] {
   const folders = nodes.filter((node) => node.kind === 'folder')
   return nodes.filter((node) => !folders.some((folder) => isInsidePath(node.id, folder.id)))
 }
-
-/** Files a set of nodes would take with it, counting everything inside folders. */
-export function countFiles(nodes: FileNode[]): number {
-  return nodes.reduce(
-    (total, node) => total + (node.kind === 'folder' ? countFiles(node.children ?? []) : 1),
-    0,
-  )
-}

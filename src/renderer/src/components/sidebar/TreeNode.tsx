@@ -5,7 +5,6 @@ import { FileContextMenu, type ContextAction } from './FileContextMenu'
 import { NameInput } from './NameInput'
 import { cn } from '../../lib/cn'
 import type { FileNode } from './types'
-import { isInsidePath } from './moveDestination'
 import { sortNodes, type TreeSortRule } from './treeOps'
 
 const EXT_RE =
@@ -16,6 +15,9 @@ export interface TreeNodeProps {
   /** File currently open in the editor. */
   activeId: string | null
   selectedIds: ReadonlySet<string>
+  /** Outermost nodes of the multi-selection (empty when not multi-selecting):
+   *  what a selected row's menu acts on. */
+  selectionGroup: FileNode[]
   /** Plain clicks open files and toggle folders; modifier clicks build a multi-selection. */
   onSelectNode: (node: FileNode, event: React.MouseEvent) => void
   expanded: Record<string, boolean>
@@ -39,14 +41,11 @@ export interface TreeNodeProps {
   onAction: (action: ContextAction, node: FileNode) => void
 }
 
-// Items inside a selected folder travel with it, so the menu counts them once.
-const outermostCount = (ids: ReadonlySet<string>) =>
-  [...ids].filter((id) => ![...ids].some((other) => isInsidePath(id, other))).length
-
 export const TreeNode = ({
   node,
   activeId,
   selectedIds,
+  selectionGroup,
   onSelectNode,
   expanded,
   recentIds,
@@ -123,6 +122,7 @@ export const TreeNode = ({
   }
   const isActive = activeId === node.id
   const isSelected = selectedIds.has(node.id)
+  const group = isSelected && selectionGroup.length ? selectionGroup : null
   const isInbox = node.system === 'inbox'
   const recent = recentIds.includes(node.id)
   const clipHost = !isFolder ? node.source?.host : undefined
@@ -137,9 +137,9 @@ export const TreeNode = ({
   return (
     <div className="tree-node">
       <FileContextMenu
-        node={node}
+        node={group?.length === 1 ? group[0] : node}
         onAction={onAction}
-        selectionCount={isSelected ? outermostCount(selectedIds) : 1}
+        selectionCount={group?.length ?? 1}
       >
         <div
           className={cn(
@@ -257,6 +257,7 @@ export const TreeNode = ({
               node={child}
               activeId={activeId}
               selectedIds={selectedIds}
+              selectionGroup={selectionGroup}
               onSelectNode={onSelectNode}
               expanded={expanded}
               recentIds={recentIds}

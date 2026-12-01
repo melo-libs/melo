@@ -48,6 +48,7 @@ import { useFileActions } from './useFileActions'
 import './sidebar.scss'
 
 const emptySelection = new Set<string>()
+const noGroup: FileNode[] = []
 
 interface SidebarProps {
   onResizeStart: (event: ReactPointerEvent<HTMLDivElement>) => void
@@ -324,8 +325,10 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
   }, [fileActions.moving, selection, selectedNodes, setSelection])
 
   // Rows inside a selected folder travel with it, so they don't make a group on their own.
+  // Any selected row stands for the whole group, so dragging or right-clicking
+  // a file inside a selected folder acts on that folder, like the keyboard does.
   const groupNodes = useMemo(() => outermostNodes(selectedNodes), [selectedNodes])
-  const inGroup = (node: FileNode) => groupNodes.length > 1 && selection.ids.has(node.id)
+  const inGroup = (node: FileNode) => selection.anchor !== null && selection.ids.has(node.id)
   const groupSources = (node: FileNode) => (inGroup(node) ? groupNodes : [node])
 
   const onTreeAction = (action: ContextAction, node: FileNode) => {
@@ -339,19 +342,12 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     setDropId(null)
     const node = findNode(tree, sourceId)
     if (!node) return
-    const sources = groupSources(node)
-    // Dropping a group onto one of its own folders (or inside one) is refused
-    // as a whole, as in Finder, instead of moving only the other items there.
-    const intoSelf = sources.some(
-      (source) =>
-        source.kind === 'folder' && (source.id === folderId || isInsidePath(folderId, source.id)),
-    )
-    if (sources.length > 1 && intoSelf) return
-    void fileActions.moveNodes(sources, folderId)
+    void fileActions.moveNodes(groupSources(node), folderId)
   }
 
   // Leaving a multi-selection returns to the default state: only the open document is selected.
-  const clearFileSelection = () => setSelectedId(activeTabId)
+  const clearFileSelection = () =>
+    setSelectedId(activeTabId && findNode(tree, activeTabId) ? activeTabId : null)
 
   const onSelectNode = (node: FileNode, event: React.MouseEvent) => {
     const toggle = navigator.platform.startsWith('Mac') ? event.metaKey : event.ctrlKey
@@ -359,7 +355,16 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     if ((!toggle && !event.shiftKey) || !rows.some((row) => row.id === node.id)) {
       return node.kind === 'folder' ? onToggle(node.id) : activateNote(node.id)
     }
-    setSelection(selectRows(selection, rows, node.id, event.shiftKey))
+    // A folder highlighted by a plain click (which only expands it) must not
+    // silently join a selection started inside it: the group would collapse
+    // into that folder and act on all of its contents.
+    const start = selection.anchor
+      ? selection
+      : {
+          ...selection,
+          ids: new Set([...selection.ids].filter((id) => !isInsidePath(node.id, id))),
+        }
+    setSelection(selectRows(start, rows, node.id, event.shiftKey))
     setActiveSmartId(null)
   }
   const trashSelection = () => {
@@ -657,6 +662,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
             node={node}
             activeId={activeSmartId || selection.anchor ? null : activeTabId}
             selectedIds={activeSmartId ? emptySelection : selection.ids}
+            selectionGroup={multiSelecting ? groupNodes : noGroup}
             expanded={expanded}
             recentIds={[]}
             sortRule={treeSort}
