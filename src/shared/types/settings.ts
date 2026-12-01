@@ -11,6 +11,7 @@ export interface SettingsTarget {
   access?: 'api'
 }
 
+export const THEMES = ['system', 'light', 'dark'] as const
 export const EDITOR_FONT_SIZES = ['14px', '15px', '16px', '17px', '18px', '20px'] as const
 
 export interface AppSettings {
@@ -19,7 +20,7 @@ export interface AppSettings {
   /** Automatic background update checks (manual check always works). */
   autoUpdate: boolean
 
-  theme: 'light' | 'dark' | 'system'
+  theme: (typeof THEMES)[number]
   editorWidth: 'narrow' | 'default' | 'wide' | 'full'
   /** File-tree ordering (folders first, Inbox pinned, then this rule). */
   treeSort:
