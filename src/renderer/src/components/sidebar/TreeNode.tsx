@@ -35,6 +35,9 @@ export interface TreeNodeProps {
   /** Folder row currently hovered by a compatible drag. */
   dropId?: string | null
   onDropHint?: (id: string | null) => void
+  /** False for folders the current drag may not enter: a dragged folder,
+   *  or any folder inside it. */
+  canDropInto?: (folderId: string) => boolean
   onMoveNode?: (sourceId: string, folderId: string) => void
   onSelectRow: (id: string) => void
   onToggle: (id: string) => void
@@ -58,6 +61,7 @@ export const TreeNode = ({
   onDragNode,
   dropId,
   onDropHint,
+  canDropInto,
   onMoveNode,
   onSelectRow,
   onToggle,
@@ -96,9 +100,16 @@ export const TreeNode = ({
       }
       const types = Array.from(e.dataTransfer.types || [])
       if (!types.includes('application/x-melo-node')) return
-      if (draggingId === node.id) return
       e.preventDefault()
+      // Stop here either way, or the tree container would offer the
+      // workspace top level as the target instead.
       e.stopPropagation()
+      if (canDropInto && !canDropInto(node.id)) {
+        // A refused target shows the "not allowed" cursor and no highlight.
+        e.dataTransfer.dropEffect = 'none'
+        onDropHint?.(null)
+        return
+      }
       e.dataTransfer.dropEffect = 'move'
       onDropHint?.(node.id)
     },
@@ -270,6 +281,7 @@ export const TreeNode = ({
               onDragNode={onDragNode}
               dropId={dropId}
               onDropHint={onDropHint}
+              canDropInto={canDropInto}
               onMoveNode={onMoveNode}
               onSelectRow={onSelectRow}
               onToggle={onToggle}

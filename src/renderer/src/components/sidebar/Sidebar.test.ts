@@ -258,6 +258,33 @@ describe('sidebar multi-selection', () => {
     await vi.waitFor(() => expect(trashed()).toEqual(['/ws/b.md', '/ws/c.md']))
   })
 
+  it('refuses, without a highlight, dragging a group over one of its own folders', async () => {
+    await cmdClick('dir')
+    await cmdClick('c.md')
+    const dataTransfer = {
+      types: ['application/x-melo-node'],
+      setData: vi.fn(),
+      getData: () => '/ws/c.md',
+      dropEffect: '',
+      effectAllowed: '',
+    }
+    await act(async () => {
+      row('c.md').dispatchEvent(event('dragstart', { dataTransfer }))
+    })
+    const dragOver = (name: string) =>
+      act(async () => {
+        row(name).dispatchEvent(event('dragover', { dataTransfer }))
+      })
+    await dragOver('dir')
+    expect(dataTransfer.dropEffect).toBe('none')
+    expect(row('dir').classList.contains('drop-inside')).toBe(false)
+    // The tree container must not take over as a workspace-top target either.
+    expect(doc.querySelector('.sb-tree.drop-root')).toBeNull()
+    await dragOver('other')
+    expect(dataTransfer.dropEffect).toBe('move')
+    expect(row('other').classList.contains('drop-inside')).toBe(true)
+  })
+
   it('dragging a file inside a selected folder moves that folder', async () => {
     await cmdClick('dir')
     await cmdClick('x.md')

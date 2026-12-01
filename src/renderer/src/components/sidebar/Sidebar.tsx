@@ -43,6 +43,7 @@ import type { FileNode } from './types'
 import { cn } from '../../lib/cn'
 import { safeName } from '../../lib/safeName'
 import { outermostNodes, selectRows, visibleRows } from './treeSelection'
+import { canBrowseMoveFolder } from './moveDestination'
 import { useFileActions } from './useFileActions'
 import './sidebar.scss'
 
@@ -343,6 +344,12 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
     if (!node) return
     void fileActions.moveNodes(groupSources(node), folderId)
   }
+
+  // While dragging, a folder is no target if it is (or is inside) a dragged folder.
+  const draggedNode = draggingId ? findNode(tree, draggingId) : undefined
+  const canDropInto = (folderId: string) =>
+    !draggedNode ||
+    groupSources(draggedNode).every((source) => canBrowseMoveFolder(source, folderId))
 
   // Leaving a multi-selection returns to the default state: only the open document is selected.
   const clearFileSelection = () =>
@@ -679,6 +686,7 @@ export const Sidebar = ({ onResizeStart, onResetWidth }: SidebarProps) => {
             }}
             dropId={dropId}
             onDropHint={setDropId}
+            canDropInto={canDropInto}
             onMoveNode={onMoveNode}
             onSelectNode={onSelectNode}
             onSelectRow={setSelectedId}
