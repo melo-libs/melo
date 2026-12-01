@@ -15,10 +15,10 @@
   /* Type scale — editor body */
   /* Display ladder compressed one notch from the design's 40/32 (title/H1):
      large hanzi titles wrapped to 2-3 lines and dominated the 576px measure. */
-  --fs-h1: 28px;
-  --fs-h2: 24px;
+  --fs-h1: calc(var(--fs-body) * 1.75);
+  --fs-h2: calc(var(--fs-body) * 1.5);
   /* 20 (not the design's 19) keeps the scale on clean steps: 16/20/24/32/40. */
-  --fs-h3: 20px;
+  --fs-h3: calc(var(--fs-body) * 1.25);
   --fs-body: 16px;
   --fs-ui: 13px;
   --fs-ui-sm: 12px;
@@ -113,7 +113,6 @@
   --sidebar-w: 260px;
   --smart-list-min-w: 240px;
   --editor-min-w: 320px;
-  --editor-max: 720px;
   --density: 1;
 
   /* Elevation — cool near-black slate */

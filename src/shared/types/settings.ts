@@ -11,6 +11,8 @@ export interface SettingsTarget {
   access?: 'api'
 }
 
+export const EDITOR_FONT_SIZES = ['14px', '15px', '16px', '17px', '18px', '20px'] as const
+
 export interface AppSettings {
   /** Where a note created without explicit context lands. */
   newNoteLocation: 'inbox' | 'current'
@@ -30,6 +32,7 @@ export interface AppSettings {
 
   /** Reading face for note content, including headings. */
   editorFont: 'sans' | 'serif'
+  editorFontSize: (typeof EDITOR_FONT_SIZES)[number]
   /** What Tab inserts inside a code block. */
   codeIndent: 'tab' | '2' | '4'
 
@@ -49,6 +52,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   editorWidth: 'default',
   treeSort: 'name-asc',
   editorFont: 'sans',
+  editorFontSize: '16px',
   codeIndent: 'tab',
   clipLocation: 'inbox',
   clipDownloadImages: true,

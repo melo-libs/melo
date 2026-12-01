@@ -14,7 +14,7 @@
 
   --tt-table-cell-padding: 6px 10px;
   /* On the document rhythm grid (16px blocks). */
-  --tt-table-margin-block: 16px;
+  --tt-table-margin-block: var(--fs-body);
 
   --tt-table-pad-block-start: 1rem;
   --tt-table-pad-block-end: 1.5rem;
@@ -102,8 +102,8 @@
   padding: var(--tt-table-cell-padding);
   /* Tables are data density, not long-form reading — tighter type than
      the prose's 16/28 (a single-line row drops from 45px to ~35px). */
-  font-size: 14px;
-  line-height: 22px;
+  font-size: calc(var(--fs-body) * 0.875);
+  line-height: calc(var(--fs-body) * 1.375);
 }
 
 .ed-prose table th {
