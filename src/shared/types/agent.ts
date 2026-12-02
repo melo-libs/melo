@@ -43,6 +43,8 @@ export interface AgentMessage {
   toolActivity?: AgentToolActivity
   /** The model's reasoning before this reply, as streamed by the agent. */
   thought?: AgentThought
+  /** Marks where a turn was stopped before it finished. */
+  stopped?: true
   createdAt: number
 }
 

@@ -827,6 +827,20 @@ details.agent-tool {
     line-height: 16px;
   }
 }
+.agent-stopped {
+  color: var(--ink-3);
+  > span {
+    background: var(--paper-3);
+    // A small stop square inside the neutral dot, echoing the composer's stop key.
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: var(--ink-3);
+    }
+  }
+}
 // Beautiful UI's Approval Card: hairline edge, light lift, decisions bottom-right.
 .agent-permission {
   margin: 0 0 12px;

@@ -300,6 +300,19 @@ export class AgentService {
       live.runtime = null
       if (runtime) await runtime.close()
     } finally {
+      // An abort without a recorded error means the user stopped the turn (or the
+      // workspace closed under it); leave a record of where it ended.
+      if (turn.signal.aborted && live.view.status !== 'error') {
+        const id = `stopped:${live.turnId}`
+        live.view.messages.push({
+          id,
+          role: 'tool',
+          content: '',
+          stopped: true,
+          createdAt: Date.now(),
+        })
+        live.dirtyMessages.add(id)
+      }
       live.permission?.('expired')
       live.permission = null
       live.view.permission = null

@@ -85,6 +85,7 @@ export function AgentTranscript({
           (message) =>
             message.role === 'tool' &&
             !message.plan &&
+            !message.stopped &&
             !message.change &&
             !message.receipt &&
             !message.filing &&
@@ -164,6 +165,20 @@ export function AgentTranscript({
                       }
                     />
                   )
+                if (message.stopped) {
+                  const plan = group.findLast((item) => item.plan)?.plan
+                  return (
+                    <p key={message.id} className="agent-plan-complete agent-stopped">
+                      <span />
+                      {plan?.length
+                        ? t('agent.stoppedAt', {
+                            done: plan.filter((entry) => entry.status === 'completed').length,
+                            total: plan.length,
+                          })
+                        : t('agent.stopped')}
+                    </p>
+                  )
+                }
                 if (message.plan) {
                   const complete =
                     message.plan.length > 0 &&

@@ -165,6 +165,8 @@ export const zhCN: LocaleDict = {
     stepsDone: '{{count}} 步都做完了',
     stepsDone_one: '1 步已完成',
     stepsDone_other: '{{count}} 步都做完了',
+    stopped: '已停止',
+    stoppedAt: '已停止 · 完成了 {{done}}/{{total}} 步',
     drag: '拖动窗口',
     deleteMessage: '删除这条记录',
     historyData: '对话记录',

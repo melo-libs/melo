@@ -374,6 +374,18 @@ describe('AgentService lifecycle', () => {
     expect(service.open(view.conversation.id).status).toBe('idle')
     expect(service.open(view.conversation.id).completedTurn).toBeUndefined()
     expect(store.list(root)).toHaveLength(1)
+    expect(store.messages(view.conversation.id).filter((message) => message.stopped)).toHaveLength(
+      1,
+    )
+  })
+  it('records no stop when a turn fails on its own', async () => {
+    prompt.mockImplementationOnce(async () => {
+      throw new Error('Harness failed')
+    })
+    const view = service.create(root, 'codex')
+    service.send(view.conversation.id, 'Edit', {})
+    await vi.waitFor(() => expect(view.status).toBe('error'))
+    expect(store.messages(view.conversation.id).some((message) => message.stopped)).toBe(false)
   })
   it('refuses overlapping turns and reports harness failures without losing messages', async () => {
     prompt.mockImplementationOnce(async () => {

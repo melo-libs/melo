@@ -175,6 +175,8 @@ export const en = {
     stepsDone: 'All {{count}} steps completed',
     stepsDone_one: '1 step completed',
     stepsDone_other: 'All {{count}} steps completed',
+    stopped: 'Stopped',
+    stoppedAt: 'Stopped · {{done}} of {{total}} steps done',
     drag: 'Drag to move',
     deleteMessage: 'Delete message',
     historyData: 'Conversation history',

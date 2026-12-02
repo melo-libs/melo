@@ -19,6 +19,7 @@ import type {
 const presentationSchema = z.object({
   toolActivity: agentToolActivitySchema.optional(),
   thought: z.object({ text: z.string(), durationMs: z.number().nonnegative() }).optional(),
+  stopped: z.literal(true).optional(),
   receipt: attachmentReceiptSchema.optional(),
   approval: z
     .object({
@@ -362,6 +363,7 @@ export class ConversationStore {
       plan: message.plan,
       toolActivity: message.toolActivity,
       thought: message.thought,
+      stopped: message.stopped,
     }))
   }
 
@@ -396,6 +398,7 @@ export class ConversationStore {
             receipt: message.receipt,
             toolActivity: message.toolActivity,
             thought: message.thought,
+            stopped: message.stopped,
           }),
         })
     })()
