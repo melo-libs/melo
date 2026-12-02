@@ -100,6 +100,11 @@ export function AgentTranscript({
               agentTool(message.content)?.readOnly === false
             ),
         )
+        const lastPlan = group.findLast((message) => message.plan)?.plan
+        const stepsDone =
+          lastPlan?.length && lastPlan.every((entry) => entry.status === 'completed')
+            ? lastPlan.length
+            : undefined
         return (
           <Fragment key={first.id}>
             {imported.length > 0 &&
@@ -132,6 +137,7 @@ export function AgentTranscript({
                         group === groups.at(-1) &&
                         first.conversationId === activeConversation
                       }
+                      stepsDone={stepsDone}
                       waiting={group.some(
                         (item) =>
                           item.approval?.status === 'pending' &&
@@ -183,6 +189,7 @@ export function AgentTranscript({
                   const complete =
                     message.plan.length > 0 &&
                     message.plan.every((entry) => entry.status === 'completed')
+                  if (complete && activity.length) return null
                   return complete ? (
                     <p key={message.id} className="agent-plan-complete">
                       <span>✓</span>
