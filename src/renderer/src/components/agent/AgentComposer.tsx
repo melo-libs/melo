@@ -150,7 +150,7 @@ export function AgentComposer({
                     ? 'agent.selectionPlaceholder'
                     : draft || attachments.length
                       ? 'agent.followUpPlaceholder'
-                      : 'agent.attachmentPlaceholder',
+                      : 'agent.placeholder',
               )
         }
         aria-label={t('agent.placeholder')}

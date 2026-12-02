@@ -330,7 +330,6 @@ export const zhCN: LocaleDict = {
       partiallyUndone: '部分整理已撤销',
       undoAll: '撤销本次整理',
     },
-    attachmentPlaceholder: '可以粘贴截图或拖文件进来…',
     attachments: '文件附件',
     receivingAttachments: '正在接收文件…',
     removeAttachment: '移除 {{name}}',

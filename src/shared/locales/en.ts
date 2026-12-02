@@ -368,7 +368,6 @@ export const en = {
       partiallyUndone: 'Filing partially undone',
       undoAll: 'Undo this filing',
     },
-    attachmentPlaceholder: 'Paste a screenshot or drop files here…',
     attachments: 'File attachments',
     receivingAttachments: 'Receiving files…',
     removeAttachment: 'Remove {{name}}',

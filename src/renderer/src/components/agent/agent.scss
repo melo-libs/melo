@@ -1267,6 +1267,12 @@ details.agent-tool {
   box-shadow:
     0 0 0 1px var(--hairline),
     var(--shadow-sm);
+  transition: box-shadow 150ms var(--ease);
+  &:focus-within {
+    box-shadow:
+      0 0 0 1px var(--hairline-2),
+      var(--shadow-sm);
+  }
   textarea {
     display: block;
     width: 100%;
@@ -1290,7 +1296,7 @@ details.agent-tool {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: 6px;
+  gap: 2px;
   min-height: 32px;
   .agent-send.ui-button {
     width: 32px;
@@ -1543,8 +1549,9 @@ details.agent-tool {
   height: 28px;
   min-width: 0;
   max-width: 100%;
-  padding: 0 8px;
-  gap: 5px;
+  padding: 0 6px 0 8px;
+  gap: 3px;
+  justify-content: flex-start;
   border: 0;
   // Prompt Bar controls stay bare until hovered, so the draft is the loudest thing in the box.
   border-radius: 8px;
@@ -1556,7 +1563,7 @@ details.agent-tool {
     background: var(--paper-2);
   }
   .sel-chev {
-    color: var(--ink-2);
+    color: var(--ink-3);
   }
 }
 .agent-model.agent-picker {
@@ -1565,8 +1572,8 @@ details.agent-tool {
   max-width: 45%;
 }
 .agent-effort.agent-picker {
-  flex: 0 0 72px;
-  width: 72px;
+  flex: 0 0 auto;
+  width: auto;
   &:disabled {
     color: var(--ink-3);
   }
