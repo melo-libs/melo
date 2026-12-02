@@ -51,7 +51,7 @@ export function AgentActivity({
     : undefined
   const counts = new Map<SummaryKind, number>()
   for (const message of messages)
-    if (!message.approval && message.toolStatus !== 'failed')
+    if (!message.approval && message.toolStatus !== 'failed' && message.toolStatus !== 'cancelled')
       counts.set(summaryKind(message), (counts.get(summaryKind(message)) ?? 0) + 1)
   const failed = messages.filter((message) => message.toolStatus === 'failed').length
   const summary = [
@@ -95,6 +95,9 @@ export function AgentActivity({
               )}
               {!approval && message.toolStatus === 'failed' && (
                 <span className="agent-tool-note">{t('agent.activityAttemptFailed')}</span>
+              )}
+              {!approval && message.toolStatus === 'cancelled' && (
+                <span className="agent-tool-note">{t('agent.activityCancelled')}</span>
               )}
               {!approval && message.toolStatus === 'pending' && !active && (
                 <span className="agent-tool-note">{t('agent.activityEnded')}</span>

@@ -96,6 +96,7 @@ export function AgentTranscript({
                   message.conversationId !== activeConversation))) &&
             !(
               message.toolStatus !== 'failed' &&
+              message.toolStatus !== 'cancelled' &&
               group.some((item) => item.approval || item.change) &&
               agentTool(message.content)?.readOnly === false
             ),

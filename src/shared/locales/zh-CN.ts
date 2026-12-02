@@ -74,6 +74,7 @@ export const zhCN: LocaleDict = {
     activityInProgress: '进行中',
     activityEnded: '已结束',
     activityAttemptFailed: '本次尝试未成功',
+    activityCancelled: '已中止',
     activityComplete: '已完成',
     activityWorking: '正在处理…',
     thinking: '思考中…',

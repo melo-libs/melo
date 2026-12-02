@@ -79,6 +79,7 @@ export const en = {
     activityInProgress: 'In progress',
     activityEnded: 'Ended',
     activityAttemptFailed: 'Attempt unsuccessful',
+    activityCancelled: 'Stopped',
     activityComplete: 'Done',
     activityWorking: 'Working…',
     thinking: 'Thinking…',

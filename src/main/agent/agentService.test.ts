@@ -360,6 +360,7 @@ describe('AgentService lifecycle', () => {
   })
   it('cancels permission waits and does not delete the conversation', async () => {
     prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'tool', id: 'read', title: 'Read note.md', status: 'pending' })
       const allowed = await request.authorize({
         kind: 'native',
         title: 'Edit note',
@@ -377,15 +378,25 @@ describe('AgentService lifecycle', () => {
     expect(store.messages(view.conversation.id).filter((message) => message.stopped)).toHaveLength(
       1,
     )
+    const status = () =>
+      store.messages(view.conversation.id).find((message) => message.content === 'Read note.md')
+        ?.toolStatus
+    // A step cut off by the stop did not fail.
+    expect(status()).toBe('cancelled')
   })
   it('records no stop when a turn fails on its own', async () => {
     prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'tool', id: 'read', title: 'Read note.md', status: 'pending' })
       throw new Error('Harness failed')
     })
     const view = service.create(root, 'codex')
     service.send(view.conversation.id, 'Edit', {})
     await vi.waitFor(() => expect(view.status).toBe('error'))
     expect(store.messages(view.conversation.id).some((message) => message.stopped)).toBe(false)
+    const status = () =>
+      store.messages(view.conversation.id).find((message) => message.content === 'Read note.md')
+        ?.toolStatus
+    expect(status()).toBe('failed')
   })
   it('refuses overlapping turns and reports harness failures without losing messages', async () => {
     prompt.mockImplementationOnce(async () => {

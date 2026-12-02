@@ -302,7 +302,8 @@ export class AgentService {
     } finally {
       // An abort without a recorded error means the user stopped the turn (or the
       // workspace closed under it); leave a record of where it ended.
-      if (turn.signal.aborted && live.view.status !== 'error') {
+      const stopped = turn.signal.aborted && live.view.status !== 'error'
+      if (stopped) {
         const id = `stopped:${live.turnId}`
         live.view.messages.push({
           id,
@@ -318,7 +319,7 @@ export class AgentService {
       live.view.permission = null
       for (const message of live.view.messages) {
         if (message.toolStatus === 'pending') {
-          message.toolStatus = 'failed'
+          message.toolStatus = stopped ? 'cancelled' : 'failed'
           live.dirtyMessages.add(message.id)
         }
       }
