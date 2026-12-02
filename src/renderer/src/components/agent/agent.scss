@@ -827,15 +827,16 @@ details.agent-tool {
     line-height: 16px;
   }
 }
+// Beautiful UI's Approval Card: hairline edge, light lift, decisions bottom-right.
 .agent-permission {
-  margin: 0 0 2px;
-  padding: 14px 16px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--paper);
   box-shadow:
-    0 0 0 0.5px var(--hairline-3),
-    var(--shadow-md);
+    0 0 0 1px var(--hairline),
+    var(--shadow-sm);
 }
 .agent-card-heading {
   display: flex;
@@ -909,14 +910,15 @@ details.agent-tool {
 .agent-card-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
   .ui-button {
     min-width: 0;
-    height: 34px;
-    padding: 0 18px;
-    border-radius: 17px;
+    height: 30px;
+    padding: 0 14px;
+    border-radius: var(--r-md);
     box-shadow: none;
     font-size: 13px;
     font-weight: 500;
@@ -940,7 +942,9 @@ details.agent-tool {
   }
 }
 .agent-allow-conversation {
-  margin-left: 4px;
+  order: -1;
+  margin-right: auto;
+  margin-left: -6px;
   font-size: 12px;
 }
 .agent-change-row {
@@ -2327,17 +2331,12 @@ details.agent-tool {
 .agent-edit-file-icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border-radius: var(--r-md);
   background: var(--paper-2);
   color: var(--ink-2);
-}
-.agent-edit-heading-label {
-  flex-shrink: 0;
-  color: var(--ink-3);
-  font-size: 11px;
 }
 .agent-edit-diff {
   display: flex;
@@ -2370,8 +2369,8 @@ details.agent-tool {
   margin-bottom: 8px;
 }
 .agent-diff-block {
-  padding: 12px;
-  border-radius: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-lg);
   background: var(--paper-2);
   & + & {
     margin-top: 10px;
