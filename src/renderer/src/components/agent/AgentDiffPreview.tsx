@@ -220,6 +220,9 @@ export function AgentDiffPreview({ source }: { source: string }) {
                     data-kind={side === 'before' ? 'removed' : 'added'}
                     key={side}
                   >
+                    <span className="agent-diff-sign" aria-hidden>
+                      {side === 'before' ? '−' : '+'}
+                    </span>
                     <span className="agent-diff-label">
                       {t(`agent.diff${side === 'before' ? 'Before' : 'After'}`)}
                     </span>

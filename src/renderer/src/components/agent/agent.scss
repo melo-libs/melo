@@ -2419,10 +2419,13 @@ details.agent-tool {
   line-height: 20px;
   margin-bottom: 8px;
 }
-// No inner box: each side hangs off a thin bar, neutral for before, green for after.
+// A code-review diff for prose: tinted removed and added lines with a sign gutter,
+// the exact edit in a deeper tint of the same colour.
 .agent-diff-block {
+  overflow: hidden;
+  border-radius: var(--r-md);
   & + & {
-    margin-top: 14px;
+    margin-top: 12px;
   }
 }
 .agent-diff-number {
@@ -2432,17 +2435,18 @@ details.agent-tool {
   font-weight: 500;
 }
 .agent-diff-side {
-  min-width: 0;
-  padding-left: 12px;
-  border-left: 2px solid var(--hairline);
-  & + & {
-    margin-top: 10px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 6px;
+  padding: 6px 10px 6px 8px;
+  > :not(.agent-diff-sign) {
+    grid-column: 2;
   }
-  &[data-kind='removed'] .agent-diff-copy {
-    color: var(--ink-3);
+  &[data-kind='removed'] {
+    background: color-mix(in srgb, var(--code-express) 28%, transparent);
   }
   &[data-kind='added'] {
-    border-left-color: var(--status-success);
+    background: color-mix(in srgb, var(--code-distill) 28%, transparent);
   }
   mark {
     padding: 1px 0;
@@ -2450,20 +2454,26 @@ details.agent-tool {
     color: inherit;
   }
   &[data-kind='removed'] mark {
-    background: color-mix(in srgb, var(--code-express) 65%, transparent);
-    text-decoration: line-through;
-    text-decoration-color: var(--code-express-ink);
+    background: var(--code-express);
   }
   &[data-kind='added'] mark {
-    background: color-mix(in srgb, var(--code-distill) 65%, transparent);
+    background: var(--code-distill);
   }
 }
-.agent-diff-label {
-  display: block;
-  margin-bottom: 4px;
+.agent-diff-sign {
   color: var(--ink-3);
-  font-size: 11px;
-  line-height: 16px;
+  font: 13px/22px var(--font-mono);
+  text-align: center;
+  user-select: none;
+}
+// Read out by screen readers; the sign gutter already shows the side.
+.agent-diff-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .agent-diff-copy {
   font: 13px/22px var(--font-sans);
