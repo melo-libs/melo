@@ -26,7 +26,7 @@ import { AgentElapsed, AgentLoader } from './AgentRunStatus'
 import { AgentSearch } from './AgentSearch'
 import { AgentComposer } from './AgentComposer'
 import { AgentQueued } from './AgentQueued'
-import { agentErrorText } from './agentError'
+import { agentErrorNeedsSettings, agentErrorText } from './agentError'
 import { useAgentGeometry } from './useAgentGeometry'
 import { useAgentController } from './useAgentController'
 import './agent.scss'
@@ -498,12 +498,17 @@ export const AgentWindow = ({
                   </div>
                 )}
                 {(error || view?.error) && (
-                  <div className="agent-error" role="alert">
-                    <strong>{t('agent.failed')}</strong>
-                    <p>{agentErrorText(error || view?.error || '')}</p>
-                    <button className="agent-quiet" onClick={() => openSettings()}>
-                      {t('agent.connectionSettings')}
-                    </button>
+                  <div className="agent-error agent-turn-error" role="alert">
+                    <Icon name="info" size={16} />
+                    <div>
+                      <strong>{t('agent.failed')}</strong>
+                      <p>{agentErrorText(error || view?.error || '')}</p>
+                      {agentErrorNeedsSettings(error || view?.error || '') && (
+                        <button className="agent-quiet" onClick={() => openSettings()}>
+                          {t('agent.connectionSettings')}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

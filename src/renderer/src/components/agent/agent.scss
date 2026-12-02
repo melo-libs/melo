@@ -1624,6 +1624,43 @@ details.agent-tool {
     overflow-wrap: anywhere;
   }
 }
+// The failed-turn card shares the confirmation card language (and keeps .agent-error
+// for the e2e hooks); it follows .agent-error so its rules win.
+.agent-turn-error {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-sm);
+  > svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--status-warning);
+  }
+  > div {
+    min-width: 0;
+  }
+  strong {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  p {
+    margin: 2px 0 0;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .agent-quiet {
+    margin: 6px 0 0 -6px;
+    font-size: 12px;
+  }
+}
 .agent-resize {
   position: absolute;
   right: 0;
