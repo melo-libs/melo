@@ -2419,12 +2419,10 @@ details.agent-tool {
   line-height: 20px;
   margin-bottom: 8px;
 }
+// No inner box: each side hangs off a thin bar, neutral for before, green for after.
 .agent-diff-block {
-  padding: 10px 12px;
-  border-radius: var(--r-lg);
-  background: var(--paper-2);
   & + & {
-    margin-top: 10px;
+    margin-top: 14px;
   }
 }
 .agent-diff-number {
@@ -2435,10 +2433,16 @@ details.agent-tool {
 }
 .agent-diff-side {
   min-width: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--hairline);
   & + & {
-    border-top: 1px solid var(--hairline-3);
     margin-top: 10px;
-    padding-top: 10px;
+  }
+  &[data-kind='removed'] .agent-diff-copy {
+    color: var(--ink-3);
+  }
+  &[data-kind='added'] {
+    border-left-color: var(--status-success);
   }
   mark {
     padding: 1px 0;
@@ -2501,7 +2505,7 @@ details.agent-tool {
   max-height: none;
   margin: 8px 0 0;
   padding: 8px;
-  background: var(--paper);
+  background: var(--paper-2);
   font: 11px/18px var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;

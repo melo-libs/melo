@@ -106,14 +106,61 @@ function visibleWhitespace(lines: string[], noNewline: boolean): string {
   )
 }
 
+interface Span {
+  text: string
+  changed: boolean
+}
+
+// Chinese has no word breaks, so a raw diff keeps single shared characters between
+// edits and slices a rewritten sentence into confetti. Unchanged islands this short
+// read as part of the edit.
+const ISLAND = 2
+// Past this share the sentence was rewritten; marks would only add noise.
+const REWRITTEN = 0.7
+
+function pushSpan(spans: Span[], text: string, changed: boolean) {
+  const last = spans.at(-1)
+  if (last?.changed === changed) last.text += text
+  else spans.push({ text, changed })
+}
+
+function sideSpans(words: ChangeObject<string>[], side: 'before' | 'after'): Span[] {
+  const raw: Span[] = []
+  for (const word of words)
+    if (!(side === 'before' ? word.added : word.removed))
+      pushSpan(raw, word.value, !!(word.added || word.removed))
+  const spans: Span[] = []
+  raw.forEach((span, index) =>
+    pushSpan(
+      spans,
+      span.text,
+      span.changed ||
+        (index > 0 &&
+          index < raw.length - 1 &&
+          !span.text.includes('\n') &&
+          [...span.text].length <= ISLAND),
+    ),
+  )
+  const visible = (text: string) => text.replace(/\s/g, '').length
+  const total = visible(spans.map((span) => span.text).join(''))
+  const changed = visible(
+    spans
+      .filter((span) => span.changed)
+      .map((span) => span.text)
+      .join(''),
+  )
+  return total && changed / total > REWRITTEN
+    ? [{ text: spans.map((span) => span.text).join(''), changed: false }]
+    : spans
+}
+
 function ChangeText({ block, side }: { block: EditBlock; side: 'before' | 'after' }) {
   if (!block.words) return <>{block[side].join('\n') || '\u00a0'}</>
   return (
     <>
-      {block.words.map((word, index) => {
-        if (side === 'before' ? word.added : word.removed) return null
-        return word.added || word.removed ? <mark key={index}>{word.value}</mark> : word.value
-      })}
+      {sideSpans(block.words, side).map((span, index) =>
+        span.changed ? <mark key={index}>{span.text}</mark> : span.text,
+      )}
     </>
   )
 }
