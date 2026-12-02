@@ -76,6 +76,9 @@ export const zhCN: LocaleDict = {
     activityAttemptFailed: '本次尝试未成功',
     activityComplete: '已完成',
     activityWorking: '正在处理…',
+    thinking: '思考中…',
+    thoughtFor_one: '思考了 1 秒',
+    thoughtFor_other: '思考了 {{count}} 秒',
     activitySummary: {
       read: '查看了 {{count}} 个文件',
       read_one: '查看了 1 个文件',

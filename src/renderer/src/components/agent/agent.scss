@@ -664,6 +664,17 @@
     background: var(--hairline);
   }
 }
+.agent-thought-text {
+  max-height: 320px;
+  margin: 0;
+  padding: 4px 6px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 20px;
+}
 @keyframes agent-fade-up {
   from {
     opacity: 0;

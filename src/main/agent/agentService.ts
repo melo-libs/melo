@@ -375,9 +375,11 @@ export class AgentService {
       this.emit(live, true)
       return
     }
-    if (event.type === 'text') {
+    if (event.type === 'text' || event.type === 'thought') {
       let last = live.view.messages.at(-1)
-      if (last?.role !== 'assistant') {
+      // Reasoning belongs above the reply it leads to; once that reply has text,
+      // further reasoning starts the next reply.
+      if (last?.role !== 'assistant' || (event.type === 'thought' && last.content)) {
         last = {
           id: randomUUID(),
           role: 'assistant',
@@ -389,7 +391,12 @@ export class AgentService {
         }
         live.view.messages.push(last)
       }
-      last.content += event.text
+      if (event.type === 'text') last.content += event.text
+      else
+        last.thought = {
+          text: (last.thought?.text ?? '') + event.text,
+          durationMs: Date.now() - last.createdAt,
+        }
       live.dirtyMessages.add(last.id)
     } else {
       const id = `tool:${live.turnId}:${event.id}`

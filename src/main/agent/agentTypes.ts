@@ -5,6 +5,7 @@ import type { AgentChange, AgentPlanEntry, AgentConversation } from '../../share
 export type RuntimeEvent =
   | { type: 'filing'; batchId: string }
   | { type: 'text'; text: string }
+  | { type: 'thought'; text: string }
   | { type: 'change'; change: AgentChange }
   | { type: 'plan'; entries: AgentPlanEntry[] }
   | {

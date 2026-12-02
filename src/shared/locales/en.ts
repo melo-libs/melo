@@ -81,6 +81,9 @@ export const en = {
     activityAttemptFailed: 'Attempt unsuccessful',
     activityComplete: 'Done',
     activityWorking: 'Working…',
+    thinking: 'Thinking…',
+    thoughtFor_one: 'Thought for 1 second',
+    thoughtFor_other: 'Thought for {{count}} seconds',
     activitySummary: {
       read: 'Viewed {{count}} files',
       read_one: 'Viewed 1 file',

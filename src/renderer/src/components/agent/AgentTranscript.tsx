@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentHistoryMessage } from '@shared/types/agent'
 import { AgentMessage } from './AgentMessage'
 import { AgentActivity } from './AgentActivity'
+import { AgentThought } from './AgentThought'
 import { AgentChanges, AgentPlan } from './AgentChanges'
 import { AgentDateDivider } from './AgentDateDivider'
 import { AgentPermission } from './AgentPermission'
@@ -176,6 +177,10 @@ export function AgentTranscript({
                   )
                 }
                 if (message.role === 'tool') return null
+                const live =
+                  running &&
+                  message.conversationId === activeConversation &&
+                  message.id === messages.at(-1)?.id
                 return (
                   <ContextMenu.Root key={message.id}>
                     <ContextMenu.Trigger asChild>
@@ -184,19 +189,23 @@ export function AgentTranscript({
                         data-message-id={message.id}
                         data-highlight={highlight === message.id || undefined}
                       >
-                        <AgentMessage
-                          content={message.content}
-                          role={message.role}
-                          context={message.context}
-                          workspaceRoot={message.workspaceRoot}
-                          complete={
-                            !running ||
-                            message.conversationId !== activeConversation ||
-                            message.id !== messages.at(-1)?.id
-                          }
-                          onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
-                          onOpenMessage={onOpenMessage}
-                        />
+                        {message.thought && (
+                          <AgentThought
+                            thought={message.thought}
+                            active={live && !message.content}
+                          />
+                        )}
+                        {(message.content || !message.thought) && (
+                          <AgentMessage
+                            content={message.content}
+                            role={message.role}
+                            context={message.context}
+                            workspaceRoot={message.workspaceRoot}
+                            complete={!live}
+                            onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
+                            onOpenMessage={onOpenMessage}
+                          />
+                        )}
                       </div>
                     </ContextMenu.Trigger>
                     <ContextMenu.Portal>

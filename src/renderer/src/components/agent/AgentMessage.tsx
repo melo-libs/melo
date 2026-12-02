@@ -193,7 +193,7 @@ export const AgentMessage = memo(function AgentMessage({
       {content && (
         <div className={`agent-markdown${role === 'user' ? ' agent-user-text' : ''}`}>{body}</div>
       )}
-      {role === 'assistant' && complete && (
+      {role === 'assistant' && complete && content && (
         <button
           className="agent-quiet agent-copy"
           aria-label={t(copied ? 'agent.copied' : 'agent.copyReply')}

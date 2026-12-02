@@ -152,6 +152,40 @@ describe('AgentService lifecycle', () => {
       expected,
     )
   })
+  it('keeps reasoning with the reply it leads to and persists it', async () => {
+    prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'thought', text: 'Check the ' })
+      request.onEvent({ type: 'thought', text: 'Inbox first.' })
+      request.onEvent({ type: 'text', text: 'Reading it now.' })
+      request.onEvent({ type: 'thought', text: 'Two notes match.' })
+      request.onEvent({ type: 'text', text: 'Found two notes.' })
+    })
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Find the notes', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    const replies = (messages: { role: string; content: string; thought?: unknown }[]) =>
+      messages
+        .filter((message) => message.role === 'assistant')
+        .map(({ content, thought }) => ({ content, thought }))
+    const expected = [
+      { content: 'Reading it now.', thought: { text: 'Check the Inbox first.' } },
+      { content: 'Found two notes.', thought: { text: 'Two notes match.' } },
+    ]
+    expect(replies(view.messages)).toMatchObject(expected)
+    expect(replies(store.messages(view.conversation.id))).toMatchObject(expected)
+    expect(
+      store.messages(view.conversation.id).find((message) => message.thought)?.thought?.durationMs,
+    ).toBeGreaterThanOrEqual(0)
+  })
+  it('leaves reasoning-only replies out of history search', async () => {
+    prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'thought', text: 'Nothing to say yet.' })
+    })
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Think about it', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    expect(store.searchHistory('').messages.map((message) => message.role)).toEqual(['user'])
+  })
   it('finishes Inbox receipt before starting the Harness and never publishes imports as AI changes', async () => {
     let release!: () => void
     const receiving = new Promise<void>((resolve) => {

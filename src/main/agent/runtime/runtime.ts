@@ -58,6 +58,8 @@ export function createRuntimeFactory(options: {
     const apiKey =
       configuration.access === 'api' ? options.apiKey(configuration.provider) : undefined
     const output = runtimeOutput(apiKey)
+    // Reasoning streams interleave with the reply, so each keeps its own split-key buffer.
+    const reasoning = runtimeOutput(apiKey)
     try {
       configuration = await prepareConfiguration(configuration, request.signal)
     } catch (error) {
@@ -113,6 +115,10 @@ export function createRuntimeFactory(options: {
         }
         const text = output.push(update.content.text)
         if (text) request.onEvent({ type: 'text', text })
+      }
+      if (update.sessionUpdate === 'agent_thought_chunk' && update.content.type === 'text') {
+        const text = reasoning.push(update.content.text)
+        if (text) request.onEvent({ type: 'thought', text })
       }
       if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
         const owned = ownedMcpTool(update, configuration.provider, toolName)
@@ -212,6 +218,8 @@ export function createRuntimeFactory(options: {
             // Typed prompt failures also cover auth changes after initialization.
             throw failure(error, configuration, apiKey)
           } finally {
+            const thought = reasoning.flush()
+            if (thought) request.onEvent({ type: 'thought', text: thought })
             const tail = output.flush()
             if (tail) request.onEvent({ type: 'text', text: tail })
           }

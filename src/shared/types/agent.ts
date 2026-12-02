@@ -41,7 +41,15 @@ export interface AgentMessage {
   approval?: AgentApproval
   toolStatus?: 'pending' | 'completed' | 'failed'
   toolActivity?: AgentToolActivity
+  /** The model's reasoning before this reply, as streamed by the agent. */
+  thought?: AgentThought
   createdAt: number
+}
+
+export interface AgentThought {
+  text: string
+  /** From this message's start to the last reasoning chunk. */
+  durationMs: number
 }
 
 export interface AgentHistoryMessage extends AgentMessage {

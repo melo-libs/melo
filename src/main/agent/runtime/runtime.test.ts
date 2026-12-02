@@ -163,6 +163,13 @@ it('reuses the prepared adapter while giving each turn fresh tools, callbacks an
         handlers.onUpdate({
           sessionId: String(sequence),
           update: {
+            sessionUpdate: 'agent_thought_chunk',
+            content: { type: 'text', text: `about ${prompt[0].text}` },
+          },
+        })
+        handlers.onUpdate({
+          sessionId: String(sequence),
+          update: {
             sessionUpdate: 'agent_message_chunk',
             content: { type: 'text', text: prompt[0].text },
           },
@@ -226,8 +233,14 @@ it('reuses the prepared adapter while giving each turn fresh tools, callbacks an
     expect(start).toHaveBeenCalledTimes(1)
     expect(createSession).toHaveBeenCalledTimes(2)
     expect(closeSession).toHaveBeenCalledTimes(2)
-    expect(firstEvents.mock.calls).toEqual([[{ type: 'text', text: 'first' }]])
-    expect(secondEvents.mock.calls).toEqual([[{ type: 'text', text: 'second' }]])
+    expect(firstEvents.mock.calls).toEqual([
+      [{ type: 'thought', text: 'about first' }],
+      [{ type: 'text', text: 'first' }],
+    ])
+    expect(secondEvents.mock.calls).toEqual([
+      [{ type: 'thought', text: 'about second' }],
+      [{ type: 'text', text: 'second' }],
+    ])
     expect(toolClosures.every((close) => close.mock.calls.length === 1)).toBe(true)
     expect(close).not.toHaveBeenCalled()
   } finally {
