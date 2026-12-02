@@ -9,9 +9,9 @@ export function AgentPlan({ entries, active }: { entries: AgentPlanEntry[]; acti
       {entries.map((entry, index) => (
         <li key={index} data-status={entry.status}>
           <span className="agent-plan-marker">
-            {entry.status === 'completed' && <Icon name="tick" size={12} />}
+            {entry.status === 'completed' ? <Icon name="tick" size={12} /> : index + 1}
           </span>
-          <span>{entry.content}</span>
+          <span className="agent-plan-label">{entry.content}</span>
         </li>
       ))}
     </ol>

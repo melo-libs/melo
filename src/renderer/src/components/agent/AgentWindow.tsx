@@ -22,6 +22,7 @@ import { useAgentAccounts } from './useAgentAccounts'
 import { AgentWelcome } from './AgentWelcome'
 import { AgentEntry } from './AgentEntry'
 import { AgentTranscript } from './AgentTranscript'
+import { AgentElapsed, AgentLoader } from './AgentRunStatus'
 import { AgentSearch } from './AgentSearch'
 import { AgentComposer } from './AgentComposer'
 import { agentErrorText } from './agentError'
@@ -125,6 +126,7 @@ export const AgentWindow = ({
     .slice(turnStart + 1)
     .filter((message) => message.plan)
     .at(-1)
+  const turnAt = view?.messages[turnStart]?.createdAt
   const plan = planMessage?.plan,
     inProgress = plan?.findIndex((entry) => entry.status === 'in_progress') ?? -1
   const step =
@@ -506,7 +508,7 @@ export const AgentWindow = ({
           )}
           {running && (
             <div className="agent-status" role="status">
-              <span className="agent-status-dot" />
+              <AgentLoader />
               {view?.permission ? (
                 <button
                   className="agent-quiet"
@@ -525,8 +527,9 @@ export const AgentWindow = ({
                   {progress}
                 </button>
               ) : (
-                progress
+                <span className="agent-shimmer">{progress}</span>
               )}
+              {turnAt !== undefined && <AgentElapsed since={turnAt} />}
             </div>
           )}
           {

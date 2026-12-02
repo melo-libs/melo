@@ -579,58 +579,125 @@
 .agent-assistant:focus-within .agent-copy {
   opacity: 1;
 }
+// Tool activity follows Beautiful UI's Thinking trace: one quiet header line, a hairline trace while open.
 .agent-activity {
-  margin: 2px 0 12px;
-  font-size: 12px;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 18px;
   color: var(--ink-3);
-  > summary {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    list-style: none;
-    cursor: pointer;
-    color: var(--ink-2);
+}
+.agent-activity-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-left: -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 13px/18px var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms var(--ease);
+  &:hover {
+    background: var(--paper-3);
   }
-  > summary::-webkit-details-marker {
+  &:focus-visible {
+    outline: 2px solid var(--accent-line);
+    outline-offset: 1px;
+  }
+  > svg {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+  > svg:last-child {
+    transition: transform 200ms var(--ease);
+  }
+  &[aria-expanded='true'] > svg:last-child {
+    transform: rotate(90deg);
+  }
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+.agent-activity[data-active] .agent-activity-head > svg:first-child {
+  color: var(--ink-2);
+}
+.agent-shimmer {
+  background: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%) 0 0 / 200%
+    100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: agent-shimmer 1.4s linear infinite;
+}
+@keyframes agent-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.agent-activity-trace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0 6px;
+  padding: 2px 0 2px 16px;
+  animation: agent-fade-up 300ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  &[hidden] {
     display: none;
   }
-  > summary > span {
-    min-width: 0;
-    overflow-wrap: anywhere;
+  &::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    bottom: 4px;
+    left: 0;
+    width: 1px;
+    background: var(--hairline);
   }
-  > summary svg {
-    flex-shrink: 0;
-    transition: transform 120ms ease;
-  }
-  &[open] > summary svg {
-    transform: rotate(90deg);
+}
+@keyframes agent-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 .agent-tool {
-  margin: 6px 0 0 18px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
   > summary {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
-    min-height: 24px;
+    min-width: 0;
     list-style: none;
     cursor: pointer;
-    color: var(--ink-2);
-    > svg {
-      flex-shrink: 0;
-      transition: transform 120ms ease;
-    }
   }
   > summary::-webkit-details-marker {
     display: none;
   }
-  &[open] > summary > svg {
-    transform: rotate(90deg);
+}
+details.agent-tool {
+  display: block;
+  > summary:hover .agent-tool-label {
+    color: var(--ink-2);
   }
   pre {
     max-height: 144px;
     overflow: auto;
-    margin: 6px 0 10px 20px;
+    margin: 4px 0 6px;
     padding: 8px 10px;
     border-radius: var(--r-md);
     background: var(--paper-2);
@@ -641,82 +708,101 @@
   }
 }
 .agent-tool-label {
-  display: flex;
-  align-items: baseline;
-  flex: 1;
-  gap: 8px;
-  min-width: 0;
-  > span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    color: var(--ink-3);
-  }
+  flex-shrink: 0;
+  color: var(--ink);
+  font-weight: 500;
 }
-.agent-tool-result {
+.agent-tool-target {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.agent-tool-note {
   flex-shrink: 0;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 12px;
 }
+.agent-tool[data-status='failed'] .agent-tool-note {
+  color: var(--status-warning);
+}
+// Plans follow Beautiful UI's Task Rows: one capsule per step, the step number in a ring.
 .agent-plan {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
   list-style: none;
   margin: 2px 0 16px;
   padding: 0;
   font-size: 13px;
-  line-height: 24px;
   li {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 10px;
-    color: var(--ink-3);
-    > span:last-child {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-  }
-  li[data-status='in_progress'] {
+    min-height: 44px;
+    padding: 6px 14px 6px 10px;
+    border-radius: 22px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--hairline-3),
+      var(--shadow-sm);
     color: var(--ink);
     font-weight: 500;
+    line-height: 20px;
+    animation: agent-fade-up 450ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
-  &[data-active] li[data-status='in_progress'] .agent-plan-marker {
-    border: 2px solid var(--ai);
-    background: var(--ai-soft);
-    &::after {
-      content: '';
-      width: 6px;
-      height: 6px;
-      background: var(--ai);
-      border-radius: 50%;
-    }
+  li[data-status='pending'] {
+    color: var(--ink-2);
   }
-  li[data-status='completed'] .agent-plan-marker {
-    border-color: var(--tour-success);
-    background: var(--tour-success);
-    color: var(--paper);
-  }
+}
+.agent-plan-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .agent-plan-marker {
   position: relative;
-  top: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--hairline-2);
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--hairline-3);
   border-radius: 50%;
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  li[data-status='completed'] & {
+    border-color: var(--status-success);
+    background: var(--status-success);
+    color: #fff;
+  }
+  .agent-plan[data-active] li[data-status='in_progress'] &::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 2px solid transparent;
+    border-top-color: var(--ink-3);
+    border-radius: 50%;
+    animation: agent-spin 1.1s linear infinite;
+  }
+}
+@keyframes agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .agent-plan-complete {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0 0 12px;
+  color: var(--ink-2);
   font-size: 13px;
-  color: var(--ink-3);
+  font-weight: 500;
   > span {
     display: grid;
     place-items: center;
@@ -724,9 +810,9 @@
     height: 16px;
     flex-shrink: 0;
     border-radius: 50%;
-    background: var(--tour-success);
-    color: var(--paper);
-    font-size: 11px;
+    background: var(--status-success);
+    color: #fff;
+    font-size: 10px;
     line-height: 16px;
   }
 }
@@ -982,6 +1068,81 @@
     color: var(--ink-4);
   }
 }
+// Change lists follow Beautiful UI's Tool Chips: each touched file is a small raised chip.
+.agent-changes {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  .agent-change-details[open] {
+    flex-basis: 100%;
+  }
+  .agent-change-details > summary {
+    margin-left: -6px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 500;
+    &:hover {
+      background: var(--paper-3);
+      color: var(--ink-2);
+    }
+    > svg:first-child {
+      color: var(--status-success);
+    }
+    > svg:last-child {
+      color: var(--ink-3);
+      transition: transform 200ms var(--ease);
+    }
+  }
+  .agent-change-files {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 6px 0 2px;
+  }
+  .agent-change-row {
+    gap: 6px;
+    max-width: 100%;
+    min-height: 28px;
+    padding: 0 4px 0 8px;
+    border-radius: 6px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--hairline-2),
+      var(--shadow-sm);
+    animation: agent-fade-up 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    > .agent-quiet {
+      min-height: 22px;
+      padding: 0 6px;
+      font-size: 12px;
+    }
+  }
+  .agent-change-icon {
+    width: auto;
+    height: auto;
+    background: transparent;
+    color: var(--ink-3);
+    > svg {
+      width: 14px;
+      height: 14px;
+    }
+  }
+  .agent-change-description {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 12px;
+    line-height: 26px;
+    > .agent-change-name {
+      flex-shrink: 0;
+      max-width: 60%;
+    }
+    > span:not(.agent-change-name) {
+      font-size: 11.5px;
+    }
+  }
+}
 .agent-filing-unresolved {
   margin-top: 8px;
   color: var(--ink-2);
@@ -996,37 +1157,60 @@
     overflow-wrap: anywhere;
   }
 }
+// Running status follows Beautiful UI's Loading State: dot grid, shimmering label, elapsed time.
 .agent-status {
   display: flex;
   align-items: center;
-  align-self: center;
+  align-self: stretch;
   flex-shrink: 0;
-  gap: 7px;
-  max-width: calc(100% - 40px);
-  min-height: 30px;
-  padding: 4px 14px;
-  margin: 0 0 10px;
-  border-radius: 15px;
-  background: var(--paper);
+  gap: 10px;
+  min-height: 28px;
+  padding: 0 24px;
+  margin: 0 0 8px;
   color: var(--ink-2);
-  box-shadow:
-    0 0 0 0.5px var(--hairline),
-    var(--shadow-sm);
   font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
+  > span:not(.agent-loader, .agent-elapsed),
+  .agent-quiet {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .agent-quiet {
     padding: 0;
     min-height: 20px;
     font-size: inherit;
+    font-weight: inherit;
   }
 }
-.agent-status-dot {
+.agent-loader {
+  display: grid;
+  grid-template-columns: repeat(3, 3px);
+  gap: 2px;
   flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ai);
-  box-shadow: 0 0 0 3px var(--ai-soft);
+  > span {
+    width: 3px;
+    height: 3px;
+    border-radius: 1px;
+    background: var(--ink-3);
+    animation: agent-loader 650ms ease-in-out infinite alternate;
+  }
+}
+@keyframes agent-loader {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.agent-elapsed {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font: 400 12px/20px var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .agent-compose {
   display: flex;
@@ -1072,7 +1256,7 @@
     min-width: 32px;
     height: 32px;
     padding: 0;
-    border-radius: 50%;
+    border-radius: 9px;
   }
 }
 // Attachment tiles follow the supplied file-intake design; file ownership still starts in Inbox on send.
@@ -1318,24 +1502,25 @@
   height: 28px;
   min-width: 0;
   max-width: 100%;
-  padding: 0 9px;
+  padding: 0 8px;
   gap: 5px;
   border: 0;
-  border-radius: 14px;
-  background: var(--paper-2);
+  // Prompt Bar controls stay bare until hovered, so the draft is the loudest thing in the box.
+  border-radius: 8px;
+  background: transparent;
   color: var(--ink-2);
   font-size: 12px;
   &:hover:not(:disabled),
   &[data-state='open'] {
-    background: var(--paper-3);
+    background: var(--paper-2);
   }
   .sel-chev {
     color: var(--ink-2);
   }
 }
 .agent-model.agent-picker {
-  flex: 0 1 124px;
-  width: 124px;
+  flex: 0 1 auto;
+  width: auto;
   max-width: 45%;
 }
 .agent-effort.agent-picker {
@@ -2067,8 +2252,18 @@
     animation: none;
     background: var(--hl-mark);
   }
-  .agent-activity summary svg {
+  .agent-activity-head > svg,
+  .agent-activity-trace,
+  .agent-plan li {
     transition: none;
+    animation: none;
+  }
+  .agent-loader > span {
+    animation: none;
+  }
+  .agent-shimmer {
+    animation: none;
+    color: var(--ink-2);
   }
 }
 
