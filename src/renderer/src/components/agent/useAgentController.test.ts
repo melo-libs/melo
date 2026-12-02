@@ -24,6 +24,7 @@ vi.mock('../../store/agent', () => ({
   agentSettingsErrorAtom: atom(''),
   agentViewAtom: atom<AgentView | null>(null),
   agentWindowAtom: atom({ open: false, collapsed: false, context: {}, anchor: null, draft: '' }),
+  agentQueuedAtom: atom(null),
   agentHistoryAtom: atom(null),
   agentIntakeAtom: atom(null),
   agentSetupAtom: atom<AgentSetup | null>(null),

@@ -25,6 +25,7 @@ import { AgentTranscript } from './AgentTranscript'
 import { AgentElapsed, AgentLoader } from './AgentRunStatus'
 import { AgentSearch } from './AgentSearch'
 import { AgentComposer } from './AgentComposer'
+import { AgentQueued } from './AgentQueued'
 import { agentErrorText } from './agentError'
 import { useAgentGeometry } from './useAgentGeometry'
 import { useAgentController } from './useAgentController'
@@ -71,6 +72,12 @@ export const AgentWindow = ({
     ready,
     connected,
     canSend,
+    canQueue,
+    queued,
+    queue,
+    sendQueued,
+    editQueued,
+    removeQueued,
     attachments,
     receivingFiles,
     pasteAttachments,
@@ -235,7 +242,9 @@ export const AgentWindow = ({
     text = state.draft.trim() || (attachments.length ? t('agent.organizeAttachments') : ''),
     context: AgentContext = state.context,
   ) => {
-    if (send(text, context)) {
+    const accepted =
+      running && view?.status !== 'awaiting-permission' ? queue(text, context) : send(text, context)
+    if (accepted) {
       setSearching(false)
       nearBottom.current = true
     }
@@ -532,6 +541,16 @@ export const AgentWindow = ({
               {turnAt !== undefined && <AgentElapsed since={turnAt} />}
             </div>
           )}
+          {queued && (
+            <AgentQueued
+              text={queued.text}
+              held={queued.held}
+              disabled={busy || (running && !queued.held)}
+              onSend={sendQueued}
+              onEdit={editQueued}
+              onRemove={removeQueued}
+            />
+          )}
           {
             <AgentComposer
               draggingFiles={draggingFiles}
@@ -549,6 +568,7 @@ export const AgentWindow = ({
               loading={loading}
               modelLoad={modelLoad}
               canSend={canSend}
+              canQueue={canQueue}
               connected={connected}
               connectionChecking={connectionChecking}
               focusKey={state.context}

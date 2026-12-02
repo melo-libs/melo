@@ -31,6 +31,7 @@ export function AgentComposer({
   loading,
   modelLoad,
   canSend,
+  canQueue,
   connected,
   connectionChecking = false,
   focusKey,
@@ -64,6 +65,7 @@ export function AgentComposer({
   loading: boolean
   modelLoad: AgentModelLoadState
   canSend: boolean
+  canQueue: boolean
   connected: boolean
   connectionChecking?: boolean
   focusKey: unknown
@@ -211,6 +213,19 @@ export function AgentComposer({
           </>
         )}
         <span className="agent-spacer" />
+        {running && !interrupting && draft.trim() && (
+          <Button
+            className="agent-send"
+            size="small"
+            variant="primary"
+            disabled={!canQueue}
+            aria-label={t('agent.queue.add')}
+            title={t('agent.queue.add')}
+            onClick={onSend}
+          >
+            <Icon name="arrowUp" size={16} />
+          </Button>
+        )}
         {running && !interrupting ? (
           <Button
             className="agent-send agent-stop"

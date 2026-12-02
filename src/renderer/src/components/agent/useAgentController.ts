@@ -17,6 +17,7 @@ import {
   agentViewAtom,
   agentIntakeAtom,
   agentWindowAtom,
+  agentQueuedAtom,
   agentConfigurationBusyAtom,
   agentSettingsErrorAtom,
   type AgentModelLoadState,
@@ -44,7 +45,8 @@ const preparationKey = (conversation: AgentConversation, { configuration }: Agen
 /** Conversation commands and loading state; geometry and scroll stay with the view. */
 export function useAgentController() {
   const [state, setWindow] = useAtom(agentWindowAtom),
-    [view, setView] = useAtom(agentViewAtom)
+    [view, setView] = useAtom(agentViewAtom),
+    [queued, setQueued] = useAtom(agentQueuedAtom)
   const history = useAtomValue(agentHistoryAtom),
     intake = useAtomValue(agentIntakeAtom),
     setup = useAtomValue(agentSetupAtom),
@@ -138,6 +140,15 @@ export function useAgentController() {
     !receivingFiles &&
     (!running || view?.status === 'awaiting-permission') &&
     (!!state.draft.trim() || attachments.length > 0)
+  // Attachments are bound to the turn that consumes them, so only plain text can wait in line.
+  const canQueue =
+    ready &&
+    running &&
+    view?.status !== 'awaiting-permission' &&
+    !queued &&
+    !receivingFiles &&
+    !attachments.length &&
+    !!state.draft.trim()
   const perform = async (work: () => Promise<unknown>): Promise<boolean> => {
     pendingCommands.current += 1
     setCommandBusy(true)
@@ -274,6 +285,42 @@ export function useAgentController() {
     })
     return true
   }
+  const queue = (text: string, context: AgentContext) => {
+    if (!canQueue || !view || !text) return false
+    setQueued({ conversationId: view.conversation.id, text, context })
+    setWindow((current) => ({
+      ...current,
+      draft: current.draft.trim() === text ? '' : current.draft,
+      context: current.context === context ? {} : current.context,
+    }))
+    return true
+  }
+  // A stop or a failed turn holds the queued message: the user may no longer want it sent.
+  const held = useRef(false)
+  useEffect(() => {
+    if (running || !queued || !ready || held.current || view?.error) return
+    if (view?.conversation.id !== queued.conversationId) return
+    if (send(queued.text, queued.context)) setQueued(null)
+  })
+  const sendQueued = () => {
+    if (!queued) return
+    held.current = false
+    if (send(queued.text, queued.context)) setQueued(null)
+  }
+  const editQueued = () => {
+    if (!queued) return
+    setWindow((current) => ({
+      ...current,
+      draft: current.draft.trim() ? `${queued.text}\n${current.draft}` : queued.text,
+      context: queued.context.selection ? queued.context : current.context,
+    }))
+    setQueued(null)
+    held.current = false
+  }
+  const removeQueued = () => {
+    setQueued(null)
+    held.current = false
+  }
   const changeProvider = async (provider: AgentProvider) => {
     // The two commands update separate atoms; keep their intermediate mismatch out of the UI.
     setProviderSwitch({
@@ -392,6 +439,7 @@ export function useAgentController() {
   const deleteMessage = (messageId: string) =>
     void perform(() => agentCommand({ action: 'delete-message', messageId }))
   const cancel = () => {
+    held.current = !!queued
     if (view)
       void perform(() => agentCommand({ action: 'cancel', conversationId: view.conversation.id }))
   }
@@ -426,6 +474,15 @@ export function useAgentController() {
     ready,
     connected: switchingProvider ? providerSwitch!.connected : connected && !connectionChecking,
     canSend,
+    canQueue,
+    queued:
+      queued && view?.conversation.id === queued.conversationId
+        ? { text: queued.text, held: !running && (held.current || !!view.error) }
+        : null,
+    queue,
+    sendQueued,
+    editQueued,
+    removeQueued,
     attachments,
     receivingFiles,
     pasteAttachments,
