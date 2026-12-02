@@ -27,7 +27,16 @@ function summaryKind(message: AgentMessage): SummaryKind {
   return tool.readOnly ? 'read' : 'edit'
 }
 
-export function AgentActivity({ messages, active }: { messages: AgentMessage[]; active: boolean }) {
+export function AgentActivity({
+  messages,
+  active,
+  waiting = false,
+}: {
+  messages: AgentMessage[]
+  active: boolean
+  /** The run is paused on a confirmation card below the trace. */
+  waiting?: boolean
+}) {
   const { t } = useTranslation()
   // Follows the run: open while the agent works, folds to one summary line when it finishes.
   const [open, setOpen] = useState(active)
@@ -55,11 +64,13 @@ export function AgentActivity({ messages, active }: { messages: AgentMessage[]; 
     <div className="agent-activity" data-active={active || undefined}>
       <button className="agent-activity-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="sparkle" size={14} />
-        <span role="status" className={active ? 'agent-shimmer' : undefined}>
+        <span role="status" className={active && !waiting ? 'agent-shimmer' : undefined}>
           {active
-            ? current
-              ? [label(current), target(current)].filter(Boolean).join(' ')
-              : t('agent.activityWorking')
+            ? waiting
+              ? t('agent.waitingForYou')
+              : current
+                ? [label(current), target(current)].filter(Boolean).join(' ')
+                : t('agent.activityWorking')
             : summary || t('agent.activityDetails')}
         </span>
         <Icon name="chev" size={12} />

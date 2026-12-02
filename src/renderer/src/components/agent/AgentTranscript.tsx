@@ -131,6 +131,11 @@ export function AgentTranscript({
                         group === groups.at(-1) &&
                         first.conversationId === activeConversation
                       }
+                      waiting={group.some(
+                        (item) =>
+                          item.approval?.status === 'pending' &&
+                          item.approval.id === activePermission,
+                      )}
                     />
                   )
                 if (activity.includes(message)) return null
