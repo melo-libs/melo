@@ -107,6 +107,9 @@ export const agentAccountsAtom = atom<Record<AgentProvider, AgentAccountState>>(
 export const agentEntrySeenAtom = atomWithStorage('melo.agent.entry-seen', false, undefined, {
   getOnInit: true,
 })
+/** A follow-up typed while the agent was still working; sent once that turn ends. */
+export type AgentQueuedMessage = { conversationId: string; text: string; context: AgentContext }
+export const agentQueuedAtom = atom<AgentQueuedMessage | null>(null)
 type AgentWindowState = {
   open: boolean
   collapsed: boolean

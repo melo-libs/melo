@@ -579,58 +579,136 @@
 .agent-assistant:focus-within .agent-copy {
   opacity: 1;
 }
+// Tool activity follows Beautiful UI's Thinking trace: one quiet header line, a hairline trace while open.
 .agent-activity {
-  margin: 2px 0 12px;
-  font-size: 12px;
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  line-height: 18px;
   color: var(--ink-3);
-  > summary {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    list-style: none;
-    cursor: pointer;
-    color: var(--ink-2);
+}
+.agent-activity-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-left: -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font: 500 13px/18px var(--font-sans);
+  cursor: pointer;
+  transition: background 100ms var(--ease);
+  &:hover {
+    background: var(--paper-3);
   }
-  > summary::-webkit-details-marker {
+  &:focus-visible {
+    outline: 2px solid var(--accent-line);
+    outline-offset: 1px;
+  }
+  > svg {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+  > svg:last-child {
+    transition: transform 200ms var(--ease);
+  }
+  &[aria-expanded='true'] > svg:last-child {
+    transform: rotate(90deg);
+  }
+  > span {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+.agent-activity[data-active] .agent-activity-head > svg:first-child {
+  color: var(--ink-2);
+}
+.agent-shimmer {
+  background: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%) 0 0 / 200%
+    100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: agent-shimmer 1.4s linear infinite;
+}
+@keyframes agent-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.agent-activity-trace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 0 6px;
+  padding: 2px 0 2px 16px;
+  animation: agent-fade-up 300ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  &[hidden] {
     display: none;
   }
-  > summary > span {
-    min-width: 0;
-    overflow-wrap: anywhere;
+  &::before {
+    content: '';
+    position: absolute;
+    top: -4px;
+    bottom: 4px;
+    left: 0;
+    width: 1px;
+    background: var(--hairline);
   }
-  > summary svg {
-    flex-shrink: 0;
-    transition: transform 120ms ease;
-  }
-  &[open] > summary svg {
-    transform: rotate(90deg);
+}
+.agent-thought-text {
+  max-height: 320px;
+  margin: 0;
+  padding: 4px 6px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+@keyframes agent-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
   }
 }
 .agent-tool {
-  margin: 6px 0 0 18px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 6px;
   > summary {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     gap: 8px;
-    min-height: 24px;
+    min-width: 0;
     list-style: none;
     cursor: pointer;
-    color: var(--ink-2);
-    > svg {
-      flex-shrink: 0;
-      transition: transform 120ms ease;
-    }
   }
   > summary::-webkit-details-marker {
     display: none;
   }
-  &[open] > summary > svg {
-    transform: rotate(90deg);
+}
+details.agent-tool {
+  display: block;
+  > summary:hover .agent-tool-label {
+    color: var(--ink-2);
   }
   pre {
     max-height: 144px;
     overflow: auto;
-    margin: 6px 0 10px 20px;
+    margin: 4px 0 6px;
     padding: 8px 10px;
     border-radius: var(--r-md);
     background: var(--paper-2);
@@ -641,82 +719,101 @@
   }
 }
 .agent-tool-label {
-  display: flex;
-  align-items: baseline;
-  flex: 1;
-  gap: 8px;
-  min-width: 0;
-  > span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    color: var(--ink-3);
-  }
+  flex-shrink: 0;
+  color: var(--ink);
+  font-weight: 500;
 }
-.agent-tool-result {
+.agent-tool-target {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.agent-tool-note {
   flex-shrink: 0;
   color: var(--ink-3);
-  font-size: 11px;
+  font-size: 12px;
 }
+.agent-tool[data-status='failed'] .agent-tool-note {
+  color: var(--status-warning);
+}
+// Plans follow Beautiful UI's Task Rows: one capsule per step, the step number in a ring.
 .agent-plan {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
   list-style: none;
   margin: 2px 0 16px;
   padding: 0;
   font-size: 13px;
-  line-height: 24px;
   li {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     gap: 10px;
-    color: var(--ink-3);
-    > span:last-child {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-  }
-  li[data-status='in_progress'] {
+    min-height: 44px;
+    padding: 6px 14px 6px 10px;
+    border-radius: 22px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--hairline-3),
+      var(--shadow-sm);
     color: var(--ink);
     font-weight: 500;
+    line-height: 20px;
+    animation: agent-fade-up 450ms cubic-bezier(0.23, 1, 0.32, 1) both;
   }
-  &[data-active] li[data-status='in_progress'] .agent-plan-marker {
-    border: 2px solid var(--ai);
-    background: var(--ai-soft);
-    &::after {
-      content: '';
-      width: 6px;
-      height: 6px;
-      background: var(--ai);
-      border-radius: 50%;
-    }
+  li[data-status='pending'] {
+    color: var(--ink-2);
   }
-  li[data-status='completed'] .agent-plan-marker {
-    border-color: var(--tour-success);
-    background: var(--tour-success);
-    color: var(--paper);
-  }
+}
+.agent-plan-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .agent-plan-marker {
   position: relative;
-  top: 3px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--hairline-2);
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--hairline-3);
   border-radius: 50%;
+  color: var(--ink);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  li[data-status='completed'] & {
+    border-color: var(--status-success);
+    background: var(--status-success);
+    color: #fff;
+  }
+  .agent-plan[data-active] li[data-status='in_progress'] &::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 2px solid transparent;
+    border-top-color: var(--ink-3);
+    border-radius: 50%;
+    animation: agent-spin 1.1s linear infinite;
+  }
+}
+@keyframes agent-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .agent-plan-complete {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0 0 12px;
+  color: var(--ink-2);
   font-size: 13px;
-  color: var(--ink-3);
+  font-weight: 500;
   > span {
     display: grid;
     place-items: center;
@@ -724,21 +821,36 @@
     height: 16px;
     flex-shrink: 0;
     border-radius: 50%;
-    background: var(--tour-success);
-    color: var(--paper);
-    font-size: 11px;
+    background: var(--status-success);
+    color: #fff;
+    font-size: 10px;
     line-height: 16px;
   }
 }
+.agent-stopped {
+  color: var(--ink-3);
+  > span {
+    background: var(--paper-3);
+    // A small stop square inside the neutral dot, echoing the composer's stop key.
+    &::before {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-radius: 1px;
+      background: var(--ink-3);
+    }
+  }
+}
+// Beautiful UI's Approval Card: hairline edge, light lift, decisions bottom-right.
 .agent-permission {
-  margin: 0 0 2px;
-  padding: 14px 16px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--paper);
   box-shadow:
-    0 0 0 0.5px var(--hairline-3),
-    var(--shadow-md);
+    0 0 0 1px var(--hairline),
+    var(--shadow-sm);
 }
 .agent-card-heading {
   display: flex;
@@ -812,14 +924,15 @@
 .agent-card-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 12px;
   .ui-button {
     min-width: 0;
-    height: 34px;
-    padding: 0 18px;
-    border-radius: 17px;
+    height: 30px;
+    padding: 0 14px;
+    border-radius: var(--r-md);
     box-shadow: none;
     font-size: 13px;
     font-weight: 500;
@@ -843,7 +956,9 @@
   }
 }
 .agent-allow-conversation {
-  margin-left: 4px;
+  order: -1;
+  margin-right: auto;
+  margin-left: -6px;
   font-size: 12px;
 }
 .agent-change-row {
@@ -982,6 +1097,93 @@
     color: var(--ink-4);
   }
 }
+// Change lists: one quiet card of equal rows; per-file undo appears on hover, undo-all sits on the header line.
+.agent-changes {
+  position: relative;
+  display: block;
+  .agent-change-details > summary {
+    width: fit-content;
+    margin-left: -6px;
+    padding: 4px 6px;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 500;
+    &:hover {
+      background: var(--paper-3);
+      color: var(--ink-2);
+    }
+    > svg:first-child {
+      color: var(--status-success);
+    }
+    > svg:last-child {
+      color: var(--ink-3);
+      transition: transform 200ms var(--ease);
+    }
+  }
+  .agent-change-files {
+    margin: 6px 0 2px;
+    padding: 4px;
+    border-radius: var(--r-lg);
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--hairline-3),
+      var(--shadow-sm);
+    animation: agent-fade-up 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  .agent-change-row {
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 6px 0 8px;
+    border-radius: 6px;
+    &:hover {
+      background: var(--paper-2);
+    }
+    > .agent-quiet {
+      min-height: 24px;
+      padding: 0 6px;
+      font-size: 12px;
+      opacity: 0;
+    }
+    &:hover > .agent-quiet,
+    > .agent-quiet:focus-visible {
+      opacity: 1;
+    }
+  }
+  .agent-change-icon {
+    width: auto;
+    height: auto;
+    background: transparent;
+    color: var(--ink-3);
+    > svg {
+      width: 15px;
+      height: 15px;
+    }
+  }
+  .agent-change-description {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 13px;
+    line-height: 20px;
+    > .agent-change-name {
+      flex-shrink: 0;
+      max-width: 60%;
+    }
+    > span:not(.agent-change-name) {
+      font-size: 12px;
+    }
+  }
+  .agent-change-undo.ui-button {
+    position: absolute;
+    top: 4px;
+    right: 0;
+    height: 20px;
+    &:hover:not(:disabled) {
+      text-decoration: none;
+    }
+  }
+}
 .agent-filing-unresolved {
   margin-top: 8px;
   color: var(--ink-2);
@@ -996,37 +1198,60 @@
     overflow-wrap: anywhere;
   }
 }
+// Running status follows Beautiful UI's Loading State: dot grid, shimmering label, elapsed time.
 .agent-status {
   display: flex;
   align-items: center;
-  align-self: center;
+  align-self: stretch;
   flex-shrink: 0;
-  gap: 7px;
-  max-width: calc(100% - 40px);
-  min-height: 30px;
-  padding: 4px 14px;
-  margin: 0 0 10px;
-  border-radius: 15px;
-  background: var(--paper);
+  gap: 10px;
+  min-height: 28px;
+  padding: 0 24px;
+  margin: 0 0 8px;
   color: var(--ink-2);
-  box-shadow:
-    0 0 0 0.5px var(--hairline),
-    var(--shadow-sm);
   font-size: 13px;
+  font-weight: 500;
   line-height: 20px;
+  > span:not(.agent-loader, .agent-elapsed),
+  .agent-quiet {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .agent-quiet {
     padding: 0;
     min-height: 20px;
     font-size: inherit;
+    font-weight: inherit;
   }
 }
-.agent-status-dot {
+.agent-loader {
+  display: grid;
+  grid-template-columns: repeat(3, 3px);
+  gap: 2px;
   flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--ai);
-  box-shadow: 0 0 0 3px var(--ai-soft);
+  > span {
+    width: 3px;
+    height: 3px;
+    border-radius: 1px;
+    background: var(--ink-3);
+    animation: agent-loader 650ms ease-in-out infinite alternate;
+  }
+}
+@keyframes agent-loader {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.agent-elapsed {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font: 400 12px/20px var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .agent-compose {
   display: flex;
@@ -1042,6 +1267,12 @@
   box-shadow:
     0 0 0 1px var(--hairline),
     var(--shadow-sm);
+  transition: box-shadow 150ms var(--ease);
+  &:focus-within {
+    box-shadow:
+      0 0 0 1px var(--hairline-2),
+      var(--shadow-sm);
+  }
   textarea {
     display: block;
     width: 100%;
@@ -1065,14 +1296,14 @@
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  gap: 6px;
+  gap: 2px;
   min-height: 32px;
   .agent-send.ui-button {
     width: 32px;
     min-width: 32px;
     height: 32px;
     padding: 0;
-    border-radius: 50%;
+    border-radius: 9px;
   }
 }
 // Attachment tiles follow the supplied file-intake design; file ownership still starts in Inbox on send.
@@ -1305,49 +1536,126 @@
   font-size: 13px;
   text-align: left;
 }
-.agent-runtime-select {
-  display: flex;
-  min-width: 0;
-  max-width: 45%;
-}
 .agent-compose[data-disconnected] {
   background: var(--paper-2);
   box-shadow: 0 0 0 1px var(--hairline);
 }
 .agent-picker.sel-btn {
+  flex: 0 1 auto;
+  width: auto;
   height: 28px;
   min-width: 0;
   max-width: 100%;
-  padding: 0 9px;
-  gap: 5px;
+  padding: 0 6px 0 8px;
+  gap: 4px;
+  justify-content: flex-start;
   border: 0;
-  border-radius: 14px;
-  background: var(--paper-2);
+  // Prompt Bar controls stay bare until hovered, so the draft is the loudest thing in the box.
+  border-radius: 8px;
+  background: transparent;
   color: var(--ink-2);
   font-size: 12px;
   &:hover:not(:disabled),
   &[data-state='open'] {
-    background: var(--paper-3);
+    background: var(--paper-2);
   }
-  .sel-chev {
-    color: var(--ink-2);
-  }
-}
-.agent-model.agent-picker {
-  flex: 0 1 124px;
-  width: 124px;
-  max-width: 45%;
-}
-.agent-effort.agent-picker {
-  flex: 0 0 72px;
-  width: 72px;
   &:disabled {
     color: var(--ink-3);
   }
+  .sel-chev {
+    color: var(--ink-3);
+  }
 }
-@container (max-width: 420px) {
-  .agent-runtime-select .sel-icon {
-    display: none;
+// The harness is who does the work, so it gets a filled chip; model and effort stay bare beside it.
+.agent-harness.sel-btn {
+  background: var(--paper-2);
+  color: var(--ink);
+  font-weight: 500;
+  &:hover:not(:disabled),
+  &[data-state='open'] {
+    background: var(--paper-3);
+  }
+}
+.agent-picker-effort {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 16px;
+  .agent-picker:hover:not(:disabled) > &,
+  .agent-picker[data-state='open'] > & {
+    background: var(--paper-3);
+  }
+}
+// Bare like the picker beside it: the "+" only shows its well when hovered.
+.agent-attach {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  transition:
+    background 120ms var(--ease),
+    color 120ms var(--ease);
+  &:hover:not(:disabled) {
+    background: var(--paper-2);
+    color: var(--ink);
+  }
+  &:disabled {
+    color: var(--ink-4);
+  }
+}
+.agent-picker-effort-row {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 2px;
+}
+.agent-picker-effort-value {
+  padding: 0 9px 6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+// Effort is one of a few ordered steps, so it reads as a segmented control, not a list.
+.agent-picker-segments {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--paper-2);
+}
+.agent-picker-segment {
+  padding: 5px 8px;
+  text-align: center;
+  border-radius: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+  outline: none;
+  cursor: default;
+  transition:
+    background 100ms var(--ease),
+    color 100ms var(--ease);
+  &[data-highlighted] {
+    color: var(--ink);
+  }
+  &[data-state='checked'] {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow:
+      0 0 0 0.5px var(--hairline),
+      0 1px 2px rgb(0 0 0 / 0.06);
+  }
+  &[data-disabled] {
+    opacity: 0.5;
   }
 }
 .agent-spacer {
@@ -1392,6 +1700,10 @@
   .sel-opt {
     min-height: 32px;
   }
+  // A neutral check: the selection is a fact, not a call to action.
+  .sel-opt .sel-ck {
+    color: var(--ink);
+  }
 }
 .agent-latest {
   align-self: center;
@@ -1410,6 +1722,43 @@
     margin: 6px 0;
     font-size: 12px;
     overflow-wrap: anywhere;
+  }
+}
+// The failed-turn card shares the confirmation card language (and keeps .agent-error
+// for the e2e hooks); it follows .agent-error so its rules win.
+.agent-turn-error {
+  display: flex;
+  gap: 10px;
+  margin: 8px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    var(--shadow-sm);
+  > svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--status-warning);
+  }
+  > div {
+    min-width: 0;
+  }
+  strong {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+  p {
+    margin: 2px 0 0;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+  }
+  .agent-quiet {
+    margin: 6px 0 0 -6px;
+    font-size: 12px;
   }
 }
 .agent-resize {
@@ -2067,8 +2416,18 @@
     animation: none;
     background: var(--hl-mark);
   }
-  .agent-activity summary svg {
+  .agent-activity-head > svg,
+  .agent-activity-trace,
+  .agent-plan li {
     transition: none;
+    animation: none;
+  }
+  .agent-loader > span {
+    animation: none;
+  }
+  .agent-shimmer {
+    animation: none;
+    color: var(--ink-2);
   }
 }
 
@@ -2109,17 +2468,12 @@
 .agent-edit-file-icon {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex-shrink: 0;
   border-radius: var(--r-md);
   background: var(--paper-2);
   color: var(--ink-2);
-}
-.agent-edit-heading-label {
-  flex-shrink: 0;
-  color: var(--ink-3);
-  font-size: 11px;
 }
 .agent-edit-diff {
   display: flex;
@@ -2151,12 +2505,13 @@
   line-height: 20px;
   margin-bottom: 8px;
 }
+// A code-review diff for prose: tinted removed and added lines with a sign gutter,
+// the exact edit in a deeper tint of the same colour.
 .agent-diff-block {
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--paper-2);
+  overflow: hidden;
+  border-radius: var(--r-md);
   & + & {
-    margin-top: 10px;
+    margin-top: 12px;
   }
 }
 .agent-diff-number {
@@ -2166,11 +2521,18 @@
   font-weight: 500;
 }
 .agent-diff-side {
-  min-width: 0;
-  & + & {
-    border-top: 1px solid var(--hairline-3);
-    margin-top: 10px;
-    padding-top: 10px;
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 6px;
+  padding: 6px 10px 6px 8px;
+  > :not(.agent-diff-sign) {
+    grid-column: 2;
+  }
+  &[data-kind='removed'] {
+    background: color-mix(in srgb, var(--code-express) 28%, transparent);
+  }
+  &[data-kind='added'] {
+    background: color-mix(in srgb, var(--code-distill) 28%, transparent);
   }
   mark {
     padding: 1px 0;
@@ -2178,20 +2540,26 @@
     color: inherit;
   }
   &[data-kind='removed'] mark {
-    background: color-mix(in srgb, var(--code-express) 65%, transparent);
-    text-decoration: line-through;
-    text-decoration-color: var(--code-express-ink);
+    background: var(--code-express);
   }
   &[data-kind='added'] mark {
-    background: color-mix(in srgb, var(--code-distill) 65%, transparent);
+    background: var(--code-distill);
   }
 }
-.agent-diff-label {
-  display: block;
-  margin-bottom: 4px;
+.agent-diff-sign {
   color: var(--ink-3);
-  font-size: 11px;
-  line-height: 16px;
+  font: 13px/22px var(--font-mono);
+  text-align: center;
+  user-select: none;
+}
+// Read out by screen readers; the sign gutter already shows the side.
+.agent-diff-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .agent-diff-copy {
   font: 13px/22px var(--font-sans);
@@ -2233,7 +2601,7 @@
   max-height: none;
   margin: 8px 0 0;
   padding: 8px;
-  background: var(--paper);
+  background: var(--paper-2);
   font: 11px/18px var(--font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2380,6 +2748,51 @@
     background: var(--paper);
     color: var(--ink-2);
     box-shadow: var(--shadow-sm);
+    font-size: 12px;
+  }
+}
+// A follow-up waiting for the current turn: a quiet line above the composer, not a sent bubble.
+.agent-queued {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: 0 16px 8px;
+  padding: 6px 6px 6px 12px;
+  border-radius: var(--r-lg);
+  background: var(--paper-2);
+  font-size: 13px;
+  line-height: 20px;
+  animation: agent-fade-up 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+.agent-queued-label {
+  flex-shrink: 0;
+  color: var(--ink-3);
+  font-size: 12px;
+  .agent-queued[data-held] & {
+    color: var(--status-warning);
+  }
+}
+.agent-queued-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+}
+.agent-queued-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  .agent-quiet {
+    min-height: 24px;
+    padding: 0 6px;
     font-size: 12px;
   }
 }

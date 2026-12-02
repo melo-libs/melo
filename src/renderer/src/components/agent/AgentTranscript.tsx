@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentHistoryMessage } from '@shared/types/agent'
 import { AgentMessage } from './AgentMessage'
 import { AgentActivity } from './AgentActivity'
+import { AgentThought } from './AgentThought'
 import { AgentChanges, AgentPlan } from './AgentChanges'
 import { AgentDateDivider } from './AgentDateDivider'
 import { AgentPermission } from './AgentPermission'
@@ -84,6 +85,7 @@ export function AgentTranscript({
           (message) =>
             message.role === 'tool' &&
             !message.plan &&
+            !message.stopped &&
             !message.change &&
             !message.receipt &&
             !message.filing &&
@@ -94,6 +96,7 @@ export function AgentTranscript({
                   message.conversationId !== activeConversation))) &&
             !(
               message.toolStatus !== 'failed' &&
+              message.toolStatus !== 'cancelled' &&
               group.some((item) => item.approval || item.change) &&
               agentTool(message.content)?.readOnly === false
             ),
@@ -130,6 +133,11 @@ export function AgentTranscript({
                         group === groups.at(-1) &&
                         first.conversationId === activeConversation
                       }
+                      waiting={group.some(
+                        (item) =>
+                          item.approval?.status === 'pending' &&
+                          item.approval.id === activePermission,
+                      )}
                     />
                   )
                 if (activity.includes(message)) return null
@@ -158,6 +166,20 @@ export function AgentTranscript({
                       }
                     />
                   )
+                if (message.stopped) {
+                  const plan = group.findLast((item) => item.plan)?.plan
+                  return (
+                    <p key={message.id} className="agent-plan-complete agent-stopped">
+                      <span />
+                      {plan?.length
+                        ? t('agent.stoppedAt', {
+                            done: plan.filter((entry) => entry.status === 'completed').length,
+                            total: plan.length,
+                          })
+                        : t('agent.stopped')}
+                    </p>
+                  )
+                }
                 if (message.plan) {
                   const complete =
                     message.plan.length > 0 &&
@@ -176,6 +198,10 @@ export function AgentTranscript({
                   )
                 }
                 if (message.role === 'tool') return null
+                const live =
+                  running &&
+                  message.conversationId === activeConversation &&
+                  message.id === messages.at(-1)?.id
                 return (
                   <ContextMenu.Root key={message.id}>
                     <ContextMenu.Trigger asChild>
@@ -184,19 +210,23 @@ export function AgentTranscript({
                         data-message-id={message.id}
                         data-highlight={highlight === message.id || undefined}
                       >
-                        <AgentMessage
-                          content={message.content}
-                          role={message.role}
-                          context={message.context}
-                          workspaceRoot={message.workspaceRoot}
-                          complete={
-                            !running ||
-                            message.conversationId !== activeConversation ||
-                            message.id !== messages.at(-1)?.id
-                          }
-                          onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
-                          onOpenMessage={onOpenMessage}
-                        />
+                        {message.thought && (
+                          <AgentThought
+                            thought={message.thought}
+                            active={live && !message.content}
+                          />
+                        )}
+                        {(message.content || !message.thought) && (
+                          <AgentMessage
+                            content={message.content}
+                            role={message.role}
+                            context={message.context}
+                            workspaceRoot={message.workspaceRoot}
+                            complete={!live}
+                            onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
+                            onOpenMessage={onOpenMessage}
+                          />
+                        )}
                       </div>
                     </ContextMenu.Trigger>
                     <ContextMenu.Portal>

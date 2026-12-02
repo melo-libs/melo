@@ -22,6 +22,8 @@ export function claudeSession(
           allowDangerouslySkipPermissions: true,
           persistSession: false,
           promptSuggestions: false,
+          // Recent models stream empty thinking blocks unless a display mode asks for text.
+          extraArgs: { 'thinking-display': 'summarized' },
           ...(scratchDirectory && {
             systemPrompt: {
               type: 'preset',

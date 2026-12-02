@@ -57,8 +57,9 @@ it('keeps native activity and resolved permissions compact while retaining comma
       ],
     }),
   )
-  expect(activity.slice(0, activity.indexOf('</summary>'))).toContain('agent.activityDetails')
-  expect(activity.slice(0, activity.indexOf('</summary>'))).not.toContain('pdftotext')
+  const head = activity.slice(0, activity.indexOf('</button>'))
+  expect(head).toContain('agent.activityKinds.other')
+  expect(head).not.toContain('pdftotext')
   expect(activity).toContain('pdftotext')
   for (const status of ['pending', 'allowed', 'declined', 'expired'] as const) {
     const permission = {
@@ -139,15 +140,18 @@ it('keeps a failed attempt in details without presenting it as the task result',
       }),
     )
   const html = render(true)
-  const summary = html.slice(0, html.indexOf('</summary>'))
-  expect(summary).toContain('agent.activityDetails')
+  const summary = html.slice(0, html.indexOf('</button>'))
+  expect(summary).toContain('agent.activityKinds.other')
   expect(summary).not.toContain('Failed')
   expect(summary).not.toContain('completed')
   expect(html).toContain('agent.activityAttemptFailed')
   expect(html).toContain('agent.activityKinds.read')
   expect(html).toContain('report.pdf')
-  expect(html).toContain('agent.activityInProgress')
-  expect(render(false)).not.toContain('agent.activityInProgress')
+  expect(html).toContain('data-current="true"')
+  expect(render(false)).not.toContain('data-current')
+  expect(render(false).slice(0, render(false).indexOf('</button>'))).toContain(
+    'agent.activitySummary.read',
+  )
   expect(render(false)).toContain('agent.activityEnded')
 })
 
@@ -725,7 +729,7 @@ it('separates an overnight reply by its actual local date, without splitting aga
     true,
   )
   expect(pending.match(/class="agent-date-divider"/g)).toHaveLength(2)
-  expect(pending).toContain('agent.activityInProgress')
+  expect(pending).toContain('data-current="true"')
   expect(pending).not.toContain('agent.activityEnded')
   expect(pending).toContain('data-pending')
 })

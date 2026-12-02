@@ -152,6 +152,40 @@ describe('AgentService lifecycle', () => {
       expected,
     )
   })
+  it('keeps reasoning with the reply it leads to and persists it', async () => {
+    prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'thought', text: 'Check the ' })
+      request.onEvent({ type: 'thought', text: 'Inbox first.' })
+      request.onEvent({ type: 'text', text: 'Reading it now.' })
+      request.onEvent({ type: 'thought', text: 'Two notes match.' })
+      request.onEvent({ type: 'text', text: 'Found two notes.' })
+    })
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Find the notes', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    const replies = (messages: { role: string; content: string; thought?: unknown }[]) =>
+      messages
+        .filter((message) => message.role === 'assistant')
+        .map(({ content, thought }) => ({ content, thought }))
+    const expected = [
+      { content: 'Reading it now.', thought: { text: 'Check the Inbox first.' } },
+      { content: 'Found two notes.', thought: { text: 'Two notes match.' } },
+    ]
+    expect(replies(view.messages)).toMatchObject(expected)
+    expect(replies(store.messages(view.conversation.id))).toMatchObject(expected)
+    expect(
+      store.messages(view.conversation.id).find((message) => message.thought)?.thought?.durationMs,
+    ).toBeGreaterThanOrEqual(0)
+  })
+  it('leaves reasoning-only replies out of history search', async () => {
+    prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'thought', text: 'Nothing to say yet.' })
+    })
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Think about it', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    expect(store.searchHistory('').messages.map((message) => message.role)).toEqual(['user'])
+  })
   it('finishes Inbox receipt before starting the Harness and never publishes imports as AI changes', async () => {
     let release!: () => void
     const receiving = new Promise<void>((resolve) => {
@@ -326,6 +360,7 @@ describe('AgentService lifecycle', () => {
   })
   it('cancels permission waits and does not delete the conversation', async () => {
     prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'tool', id: 'read', title: 'Read note.md', status: 'pending' })
       const allowed = await request.authorize({
         kind: 'native',
         title: 'Edit note',
@@ -340,6 +375,28 @@ describe('AgentService lifecycle', () => {
     expect(service.open(view.conversation.id).status).toBe('idle')
     expect(service.open(view.conversation.id).completedTurn).toBeUndefined()
     expect(store.list(root)).toHaveLength(1)
+    expect(store.messages(view.conversation.id).filter((message) => message.stopped)).toHaveLength(
+      1,
+    )
+    const status = () =>
+      store.messages(view.conversation.id).find((message) => message.content === 'Read note.md')
+        ?.toolStatus
+    // A step cut off by the stop did not fail.
+    expect(status()).toBe('cancelled')
+  })
+  it('records no stop when a turn fails on its own', async () => {
+    prompt.mockImplementationOnce(async () => {
+      request.onEvent({ type: 'tool', id: 'read', title: 'Read note.md', status: 'pending' })
+      throw new Error('Harness failed')
+    })
+    const view = service.create(root, 'codex')
+    service.send(view.conversation.id, 'Edit', {})
+    await vi.waitFor(() => expect(view.status).toBe('error'))
+    expect(store.messages(view.conversation.id).some((message) => message.stopped)).toBe(false)
+    const status = () =>
+      store.messages(view.conversation.id).find((message) => message.content === 'Read note.md')
+        ?.toolStatus
+    expect(status()).toBe('failed')
   })
   it('refuses overlapping turns and reports harness failures without losing messages', async () => {
     prompt.mockImplementationOnce(async () => {

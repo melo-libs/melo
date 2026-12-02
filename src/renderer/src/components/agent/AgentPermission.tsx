@@ -163,7 +163,6 @@ export function AgentPermission({
               <strong>{name}</strong>
               <span>{parent}</span>
             </div>
-            <span className="agent-edit-heading-label">{t('agent.editDiff')}</span>
           </div>
         ) : (
           <div className="agent-card-heading">
@@ -198,6 +197,9 @@ export function AgentPermission({
         )}
         {pending ? (
           <div className="agent-card-actions">
+            <Button className="agent-secondary" disabled={busy} onClick={() => onRespond(false)}>
+              {t('agent.decline')}
+            </Button>
             <Button className="agent-primary" disabled={busy} onClick={() => onRespond(true)}>
               {metadata.approve
                 ? t(`agent.approve.${metadata.approve}`)
@@ -206,9 +208,6 @@ export function AgentPermission({
                       ? 'agent.resourceAccess.allow'
                       : 'agent.allow',
                   )}
-            </Button>
-            <Button className="agent-secondary" disabled={busy} onClick={() => onRespond(false)}>
-              {t('agent.decline')}
             </Button>
             {metadata.allowRun && (
               <button

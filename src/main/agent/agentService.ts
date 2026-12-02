@@ -300,12 +300,26 @@ export class AgentService {
       live.runtime = null
       if (runtime) await runtime.close()
     } finally {
+      // An abort without a recorded error means the user stopped the turn (or the
+      // workspace closed under it); leave a record of where it ended.
+      const stopped = turn.signal.aborted && live.view.status !== 'error'
+      if (stopped) {
+        const id = `stopped:${live.turnId}`
+        live.view.messages.push({
+          id,
+          role: 'tool',
+          content: '',
+          stopped: true,
+          createdAt: Date.now(),
+        })
+        live.dirtyMessages.add(id)
+      }
       live.permission?.('expired')
       live.permission = null
       live.view.permission = null
       for (const message of live.view.messages) {
         if (message.toolStatus === 'pending') {
-          message.toolStatus = 'failed'
+          message.toolStatus = stopped ? 'cancelled' : 'failed'
           live.dirtyMessages.add(message.id)
         }
       }
@@ -375,9 +389,11 @@ export class AgentService {
       this.emit(live, true)
       return
     }
-    if (event.type === 'text') {
+    if (event.type === 'text' || event.type === 'thought') {
       let last = live.view.messages.at(-1)
-      if (last?.role !== 'assistant') {
+      // Reasoning belongs above the reply it leads to; once that reply has text,
+      // further reasoning starts the next reply.
+      if (last?.role !== 'assistant' || (event.type === 'thought' && last.content)) {
         last = {
           id: randomUUID(),
           role: 'assistant',
@@ -389,7 +405,12 @@ export class AgentService {
         }
         live.view.messages.push(last)
       }
-      last.content += event.text
+      if (event.type === 'text') last.content += event.text
+      else
+        last.thought = {
+          text: (last.thought?.text ?? '') + event.text,
+          durationMs: Date.now() - last.createdAt,
+        }
       live.dirtyMessages.add(last.id)
     } else {
       const id = `tool:${live.turnId}:${event.id}`

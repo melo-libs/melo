@@ -9,9 +9,9 @@ export function AgentPlan({ entries, active }: { entries: AgentPlanEntry[]; acti
       {entries.map((entry, index) => (
         <li key={index} data-status={entry.status}>
           <span className="agent-plan-marker">
-            {entry.status === 'completed' && <Icon name="tick" size={12} />}
+            {entry.status === 'completed' ? <Icon name="tick" size={12} /> : index + 1}
           </span>
-          <span>{entry.content}</span>
+          <span className="agent-plan-label">{entry.content}</span>
         </li>
       ))}
     </ol>
@@ -36,9 +36,10 @@ export function AgentChanges({
   const pending = changes.filter((change) => !change.undone)
   const single = changes.length === 1
   const trashed = changes.every((change) => change.kind === 'trash')
+  // Rows name the file already, so a move only needs its destination folder.
   const caption = (change: AgentChange) =>
     change.kind === 'move'
-      ? t('agent.movedPath', { from: change.source, to: change.path })
+      ? t('agent.movedTo', { folder: change.path.split('/').slice(0, -1).join('/') || '/' })
       : t(`agent.changeStatus.${change.kind}`)
   const rows = changes.map((change) => (
     <div className="agent-change-row" key={change.id} data-undone={change.undone || undefined}>
@@ -75,7 +76,13 @@ export function AgentChanges({
             {change.path.split('/').pop()}
           </button>
         )}
-        <span>
+        <span
+          title={
+            change.kind === 'move'
+              ? t('agent.movedPath', { from: change.source, to: change.path })
+              : undefined
+          }
+        >
           {change.undone
             ? t(change.kind === 'trash' ? 'agent.restored' : 'agent.undone')
             : caption(change)}

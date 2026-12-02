@@ -33,6 +33,7 @@ it('keeps one size observer while typing and refits only for content or width ch
     loading: false,
     modelLoad: { status: 'idle' },
     canSend: false,
+    canQueue: false,
     connected: false,
     focusKey: null,
     attachments: [],
