@@ -1566,9 +1566,28 @@ details.agent-tool {
     color: var(--ink-3);
   }
 }
+// The harness is who does the work, so it gets a filled chip; model and effort stay bare beside it.
+.agent-harness.sel-btn {
+  background: var(--paper-2);
+  color: var(--ink);
+  font-weight: 500;
+  &:hover:not(:disabled),
+  &[data-state='open'] {
+    background: var(--paper-3);
+  }
+}
 .agent-picker-effort {
   flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--paper-2);
   color: var(--ink-3);
+  font-size: 11.5px;
+  line-height: 16px;
+  .agent-picker:hover:not(:disabled) > &,
+  .agent-picker[data-state='open'] > & {
+    background: var(--paper-3);
+  }
 }
 // Bare like the picker beside it: the "+" only shows its well when hovered.
 .agent-attach {
@@ -1596,31 +1615,26 @@ details.agent-tool {
 }
 .agent-picker-effort-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 2px 2px 2px 0;
-}
-.agent-picker-effort-label {
-  flex-shrink: 0;
-  padding: 6px 9px;
-  color: var(--ink-3);
-  font-size: 12px;
+  flex-direction: column;
+  padding-bottom: 2px;
 }
 .agent-picker-effort-value {
-  padding: 0 9px;
+  padding: 0 9px 6px;
   color: var(--ink-2);
   font-size: 12px;
 }
 // Effort is one of a few ordered steps, so it reads as a segmented control, not a list.
 .agent-picker-segments {
-  display: flex;
-  padding: 2px;
-  border-radius: 8px;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  padding: 3px;
+  border-radius: 9px;
   background: var(--paper-2);
 }
 .agent-picker-segment {
-  padding: 3px 8px;
+  padding: 5px 8px;
+  text-align: center;
   border-radius: 6px;
   color: var(--ink-3);
   font-size: 12px;
@@ -1642,15 +1656,6 @@ details.agent-tool {
   }
   &[data-disabled] {
     opacity: 0.5;
-  }
-}
-.agent-picker-harness {
-  color: var(--ink-2);
-  .sel-chev {
-    margin-left: auto;
-    color: var(--ink-3);
-    // A submenu opens sideways, so its chevron points the way it opens.
-    transform: none;
   }
 }
 .agent-spacer {
@@ -1694,6 +1699,10 @@ details.agent-tool {
     var(--shadow-lg);
   .sel-opt {
     min-height: 32px;
+  }
+  // A neutral check: the selection is a fact, not a call to action.
+  .sel-opt .sel-ck {
+    color: var(--ink);
   }
 }
 .agent-latest {

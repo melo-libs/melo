@@ -10,6 +10,7 @@ import type {
 import { Icon } from '../Icon'
 import { Button } from '../ui/Button'
 import { AgentModelMenu } from './AgentModelMenu'
+import { Select } from '../ui/Select'
 import type { AgentModelLoadState } from '../../store/agent'
 import { AgentAttachments } from './AgentAttachments'
 import { AgentBrandIcon, agentHarnessBrand } from './AgentBrandIcon'
@@ -201,30 +202,34 @@ export function AgentComposer({
                 if (files.length) void onPasteAttachments(files)
               }}
             />
+            <Select
+              className="agent-picker agent-harness"
+              contentClassName="agent-picker-menu"
+              side="top"
+              align="start"
+              icon={<AgentBrandIcon brand={agentHarnessBrand(provider)} size={14} />}
+              label={t('agent.harness')}
+              value={provider}
+              options={[
+                {
+                  value: 'claude',
+                  label: 'Claude Code',
+                  icon: <AgentBrandIcon brand="claude-code" size={14} />,
+                },
+                {
+                  value: 'codex',
+                  label: 'Codex',
+                  icon: <AgentBrandIcon brand="codex" size={14} />,
+                },
+              ]}
+              disabled={controlsDisabled}
+              onChange={onProvider}
+              action={{ label: t('agent.connectionSettings'), onSelect: onSettings }}
+            />
             <AgentModelMenu
               setup={setup?.configuration.provider === provider ? setup : null}
               modelLoad={modelLoad}
               disabled={controlsDisabled}
-              icon={<AgentBrandIcon brand={agentHarnessBrand(provider)} size={14} />}
-              harness={{
-                label: t('agent.harness'),
-                value: provider,
-                options: [
-                  {
-                    value: 'claude',
-                    label: 'Claude Code',
-                    icon: <AgentBrandIcon brand="claude-code" size={14} />,
-                  },
-                  {
-                    value: 'codex',
-                    label: 'Codex',
-                    icon: <AgentBrandIcon brand="codex" size={14} />,
-                  },
-                ],
-                disabled: controlsDisabled,
-                onChange: onProvider,
-                settings: { label: t('agent.connectionSettings'), onSelect: onSettings },
-              }}
               onLoad={onLoadModels}
               onChange={onModelChange}
             />

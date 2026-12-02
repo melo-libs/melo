@@ -1,25 +1,18 @@
 import { useTranslation } from 'react-i18next'
 import { savedAgentApiService } from '@shared/agentApi'
 import { useAgentApiModelSelect } from './useAgentApiModelSelect'
-import type { ReactNode } from 'react'
-import { AgentPicker, type AgentPickerHarness } from './AgentPicker'
+import { AgentPicker } from './AgentPicker'
 import type { AgentModelControl, AgentSetup } from '@shared/types/agent'
 import type { AgentModelLoadState } from '../../store/agent'
 import { agentErrorText } from './agentError'
 
-interface PickerFrame {
-  icon: ReactNode
-  harness: AgentPickerHarness
-  disabled: boolean
-}
-
 function ApiChatModelMenu({
   configuration,
-  frame,
+  disabled,
   onChange,
 }: {
   configuration: AgentSetup['configuration']
-  frame: PickerFrame
+  disabled: boolean
   onChange(value: string): void
 }) {
   const { t } = useTranslation()
@@ -33,7 +26,7 @@ function ApiChatModelMenu({
   })
   return (
     <AgentPicker
-      {...frame}
+      disabled={disabled}
       model={{
         ...selectProps,
         label: t('agent.model'),
@@ -49,28 +42,23 @@ function ApiChatModelMenu({
 export function AgentModelMenu({
   setup,
   disabled,
-  icon,
-  harness,
   modelLoad,
   onLoad,
   onChange,
 }: {
   setup: AgentSetup | null
   disabled: boolean
-  icon: ReactNode
-  harness: AgentPickerHarness
   modelLoad: AgentModelLoadState
   onLoad(): void
   onChange(category: AgentModelControl['category'], value: string): void
 }) {
   const { t } = useTranslation()
   const configuration = setup?.configuration
-  const frame = { icon, harness, disabled }
   if (configuration?.access === 'api')
     return (
       <ApiChatModelMenu
         configuration={configuration}
-        frame={frame}
+        disabled={disabled}
         onChange={(value) => onChange('model', value)}
       />
     )
@@ -99,7 +87,7 @@ export function AgentModelMenu({
   const emptyText = failed ? agentErrorText(modelLoad.message) : t('agent.loadingModelOptions')
   return (
     <AgentPicker
-      {...frame}
+      disabled={disabled}
       model={{
         label: t('agent.model'),
         value: model,

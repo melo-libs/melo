@@ -13,17 +13,6 @@ vi.mock('./agentError', () => ({ agentErrorText: (message: string) => message })
 vi.mock('./AgentPicker', () => ({ AgentPicker: vi.fn(() => null) }))
 afterEach(() => vi.clearAllMocks())
 
-const frame = {
-  icon: null,
-  harness: {
-    label: 'agent.harness',
-    value: 'codex' as const,
-    options: [],
-    disabled: false,
-    onChange: vi.fn(),
-    settings: { label: 'agent.connectionSettings', onSelect: vi.fn() },
-  },
-}
 /** The model and effort sections handed to the picker on its latest render. */
 const sections = () => {
   const { model, effort } = vi.mocked(AgentPicker).mock.lastCall![0]
@@ -40,7 +29,6 @@ it('keeps both placeholders disabled until connection setup is available', () =>
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
-      ...frame,
       setup: null,
       modelLoad: { status: 'idle' },
       disabled: true,
@@ -62,7 +50,6 @@ it('does not invent a default model while capabilities are unknown and keeps the
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
-      ...frame,
       setup,
       modelLoad: { status: 'idle' },
       disabled: false,
@@ -83,7 +70,6 @@ it('restores the saved model and reasoning labels before any catalog has been fe
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
-      ...frame,
       setup: {
         ...setup,
         configuration: {
@@ -122,7 +108,6 @@ it('preserves saved choices while loading or retrying the catalog', () => {
     vi.mocked(AgentPicker).mockClear()
     renderToStaticMarkup(
       createElement(AgentModelMenu, {
-        ...frame,
         setup: {
           ...setup,
           configuration: {
@@ -148,7 +133,6 @@ it('shows a loading menu without selectable fake options or duplicate requests',
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
-      ...frame,
       setup,
       modelLoad: { status: 'loading' },
       disabled: false,
@@ -171,7 +155,6 @@ it('keeps a failure visible until the user retries', () => {
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
-      ...frame,
       setup,
       modelLoad: { status: 'error', message: 'Catalog unavailable' },
       disabled: false,
@@ -194,7 +177,6 @@ it('shows cached controls and refreshes the catalog only when a menu opens', () 
     onChange = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
-      ...frame,
       setup: {
         ...setup,
         nativeControls: [
@@ -232,7 +214,6 @@ it('does not show unsupported reasoning controls after discovery', () => {
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
-      ...frame,
       setup: { ...setup, nativeControls: [] },
       modelLoad: { status: 'idle' },
       disabled: false,
@@ -264,7 +245,6 @@ it('opens the configured API service catalog and selects another model for chat'
     flushSync(() =>
       root.render(
         createElement(AgentModelMenu, {
-          ...frame,
           setup: {
             ...setup,
             configuration: {
