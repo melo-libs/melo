@@ -16,6 +16,7 @@ export const en = {
     historyYesterday: 'Yesterday',
     moreHistory: 'Load more',
     changes: 'File changes',
+    movedTo: 'Moved to {{folder}}',
     movedPath: '{{from}} → {{to}}',
     reviewChange: 'Review this action',
     operationDetails: 'View operation details',

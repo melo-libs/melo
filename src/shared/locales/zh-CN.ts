@@ -11,6 +11,7 @@ export const zhCN: LocaleDict = {
     historyYesterday: '昨天',
     moreHistory: '查看更多',
     changes: '文件改动',
+    movedTo: '移到 {{folder}}',
     movedPath: '{{from}} → {{to}}',
     reviewChange: '确认这项操作',
     operationDetails: '查看操作详情',
