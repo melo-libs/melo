@@ -1536,21 +1536,18 @@ details.agent-tool {
   font-size: 13px;
   text-align: left;
 }
-.agent-runtime-select {
-  display: flex;
-  min-width: 0;
-  max-width: 45%;
-}
 .agent-compose[data-disconnected] {
   background: var(--paper-2);
   box-shadow: 0 0 0 1px var(--hairline);
 }
 .agent-picker.sel-btn {
+  flex: 0 1 auto;
+  width: auto;
   height: 28px;
   min-width: 0;
   max-width: 100%;
   padding: 0 6px 0 8px;
-  gap: 3px;
+  gap: 4px;
   justify-content: flex-start;
   border: 0;
   // Prompt Bar controls stay bare until hovered, so the draft is the loudest thing in the box.
@@ -1562,25 +1559,98 @@ details.agent-tool {
   &[data-state='open'] {
     background: var(--paper-2);
   }
+  &:disabled {
+    color: var(--ink-3);
+  }
   .sel-chev {
     color: var(--ink-3);
   }
 }
-.agent-model.agent-picker {
-  flex: 0 1 auto;
-  width: auto;
-  max-width: 45%;
+.agent-picker-effort {
+  flex-shrink: 0;
+  color: var(--ink-3);
 }
-.agent-effort.agent-picker {
-  flex: 0 0 auto;
-  width: auto;
+// Bare like the picker beside it: the "+" only shows its well when hovered.
+.agent-attach {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: -4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-3);
+  transition:
+    background 120ms var(--ease),
+    color 120ms var(--ease);
+  &:hover:not(:disabled) {
+    background: var(--paper-2);
+    color: var(--ink);
+  }
   &:disabled {
-    color: var(--ink-3);
+    color: var(--ink-4);
   }
 }
-@container (max-width: 420px) {
-  .agent-runtime-select .sel-icon {
-    display: none;
+.agent-picker-effort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 2px 2px 0;
+}
+.agent-picker-effort-label {
+  flex-shrink: 0;
+  padding: 6px 9px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.agent-picker-effort-value {
+  padding: 0 9px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+// Effort is one of a few ordered steps, so it reads as a segmented control, not a list.
+.agent-picker-segments {
+  display: flex;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--paper-2);
+}
+.agent-picker-segment {
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--ink-3);
+  font-size: 12px;
+  white-space: nowrap;
+  outline: none;
+  cursor: default;
+  transition:
+    background 100ms var(--ease),
+    color 100ms var(--ease);
+  &[data-highlighted] {
+    color: var(--ink);
+  }
+  &[data-state='checked'] {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow:
+      0 0 0 0.5px var(--hairline),
+      0 1px 2px rgb(0 0 0 / 0.06);
+  }
+  &[data-disabled] {
+    opacity: 0.5;
+  }
+}
+.agent-picker-harness {
+  color: var(--ink-2);
+  .sel-chev {
+    margin-left: auto;
+    color: var(--ink-3);
+    // A submenu opens sideways, so its chevron points the way it opens.
+    transform: none;
   }
 }
 .agent-spacer {

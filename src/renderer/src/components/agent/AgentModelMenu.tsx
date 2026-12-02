@@ -1,18 +1,25 @@
 import { useTranslation } from 'react-i18next'
 import { savedAgentApiService } from '@shared/agentApi'
 import { useAgentApiModelSelect } from './useAgentApiModelSelect'
-import { Select } from '../ui/Select'
+import type { ReactNode } from 'react'
+import { AgentPicker, type AgentPickerHarness } from './AgentPicker'
 import type { AgentModelControl, AgentSetup } from '@shared/types/agent'
 import type { AgentModelLoadState } from '../../store/agent'
 import { agentErrorText } from './agentError'
 
+interface PickerFrame {
+  icon: ReactNode
+  harness: AgentPickerHarness
+  disabled: boolean
+}
+
 function ApiChatModelMenu({
   configuration,
-  disabled,
+  frame,
   onChange,
 }: {
   configuration: AgentSetup['configuration']
-  disabled: boolean
+  frame: PickerFrame
   onChange(value: string): void
 }) {
   const { t } = useTranslation()
@@ -25,17 +32,16 @@ function ApiChatModelMenu({
     hasKey: hasApiKey,
   })
   return (
-    <Select
-      {...selectProps}
-      className="agent-picker agent-model"
-      contentClassName="agent-picker-menu"
-      side="top"
-      align="start"
-      label={t('agent.model')}
-      disabled={disabled || !hasApiKey}
-      description={t('agent.apiModelHelp')}
-      descriptionLabel={t('agent.modelHelpLabel')}
-      onChange={onChange}
+    <AgentPicker
+      {...frame}
+      model={{
+        ...selectProps,
+        label: t('agent.model'),
+        disabled: !hasApiKey,
+        description: t('agent.apiModelHelp'),
+        descriptionLabel: t('agent.modelHelpLabel'),
+        onChange,
+      }}
     />
   )
 }
@@ -43,23 +49,28 @@ function ApiChatModelMenu({
 export function AgentModelMenu({
   setup,
   disabled,
+  icon,
+  harness,
   modelLoad,
   onLoad,
   onChange,
 }: {
   setup: AgentSetup | null
   disabled: boolean
+  icon: ReactNode
+  harness: AgentPickerHarness
   modelLoad: AgentModelLoadState
   onLoad(): void
   onChange(category: AgentModelControl['category'], value: string): void
 }) {
   const { t } = useTranslation()
   const configuration = setup?.configuration
+  const frame = { icon, harness, disabled }
   if (configuration?.access === 'api')
     return (
       <ApiChatModelMenu
         configuration={configuration}
-        disabled={disabled}
+        frame={frame}
         onChange={(value) => onChange('model', value)}
       />
     )
@@ -82,56 +93,43 @@ export function AgentModelMenu({
   const loadOnOpen = (open: boolean) => {
     if (open && setup && modelLoad.status === 'idle') onLoad()
   }
+  const retry = failed
+    ? { label: t('agent.retryModels'), onSelect: onLoad, closeOnSelect: false }
+    : undefined
+  const emptyText = failed ? agentErrorText(modelLoad.message) : t('agent.loadingModelOptions')
   return (
-    <>
-      <Select
-        className="agent-picker agent-model"
-        contentClassName="agent-picker-menu"
-        side="top"
-        align="start"
-        label={t('agent.model')}
-        value={model}
-        displayValue={unknown ? undefined : modelLabel}
-        options={failed ? [] : (modelControl?.options ?? [])}
-        loading={loading}
-        placeholder={t('agent.model')}
-        emptyText={failed ? agentErrorText(modelLoad.message) : t('agent.loadingModelOptions')}
-        onOpenChange={loadOnOpen}
-        onChange={(value) => {
+    <AgentPicker
+      {...frame}
+      model={{
+        label: t('agent.model'),
+        value: model,
+        displayValue: unknown ? undefined : modelLabel,
+        options: failed ? [] : (modelControl?.options ?? []),
+        loading,
+        placeholder: t('agent.model'),
+        emptyText,
+        onOpenChange: loadOnOpen,
+        onChange: (value) => {
           if (modelControl) onChange('model', value)
-        }}
-        disabled={!setup || disabled}
-        description={unknown ? undefined : t('agent.nativeModelHelp')}
-        descriptionLabel={t('agent.modelHelpLabel')}
-        action={
-          failed
-            ? { label: t('agent.retryModels'), onSelect: onLoad, closeOnSelect: false }
-            : undefined
-        }
-      />
-      {(effort || effortValue !== undefined || unknown) && (
-        <Select
-          className="agent-picker agent-effort"
-          contentClassName="agent-picker-menu"
-          side="top"
-          align="start"
-          label={t('agent.reasoningEffort')}
-          value={effortValue ?? ''}
-          displayValue={effortLabel}
-          options={failed ? [] : (effort?.options ?? [])}
-          placeholder={t('agent.reasoningEffort')}
-          loading={loading}
-          emptyText={failed ? agentErrorText(modelLoad.message) : t('agent.loadingModelOptions')}
-          onOpenChange={loadOnOpen}
-          action={
-            failed
-              ? { label: t('agent.retryModels'), onSelect: onLoad, closeOnSelect: false }
-              : undefined
-          }
-          disabled={disabled || !setup || (effortValue === undefined && !effort)}
-          onChange={(value) => onChange('thought_level', value)}
-        />
-      )}
-    </>
+        },
+        disabled: !setup,
+        description: unknown ? undefined : t('agent.nativeModelHelp'),
+        descriptionLabel: t('agent.modelHelpLabel'),
+        action: retry,
+      }}
+      effort={
+        effort || effortValue !== undefined || unknown
+          ? {
+              label: t('agent.reasoningEffort'),
+              value: effortValue ?? '',
+              displayValue: effortLabel,
+              options: failed ? [] : (effort?.options ?? []),
+              loading,
+              disabled: !setup || (effortValue === undefined && !effort),
+              onChange: (value) => onChange('thought_level', value),
+            }
+          : undefined
+      }
+    />
   )
 }

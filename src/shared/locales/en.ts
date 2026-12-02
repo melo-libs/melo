@@ -398,6 +398,7 @@ export const en = {
     failed: 'The request could not be completed',
     connectionSettings: 'Connection settings',
     harness: 'Harness',
+    attachFiles: 'Attach images or files',
     apiKey: 'API key',
     harnessHelp: 'Choose the agent runtime to configure',
     harnessConnection: '{{provider}} connection',

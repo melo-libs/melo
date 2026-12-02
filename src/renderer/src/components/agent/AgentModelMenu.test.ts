@@ -4,14 +4,31 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentSetup } from '@shared/types/agent'
-import { Select } from '../ui/Select'
+import { AgentPicker } from './AgentPicker'
 import { AgentModelMenu } from './AgentModelMenu'
 
 vi.mock('../../store/agent', () => ({ agentCommand: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('./agentError', () => ({ agentErrorText: (message: string) => message }))
-vi.mock('../ui/Select', () => ({ Select: vi.fn(() => null) }))
+vi.mock('./AgentPicker', () => ({ AgentPicker: vi.fn(() => null) }))
 afterEach(() => vi.clearAllMocks())
+
+const frame = {
+  icon: null,
+  harness: {
+    label: 'agent.harness',
+    value: 'codex' as const,
+    options: [],
+    disabled: false,
+    onChange: vi.fn(),
+    settings: { label: 'agent.connectionSettings', onSelect: vi.fn() },
+  },
+}
+/** The model and effort sections handed to the picker on its latest render. */
+const sections = () => {
+  const { model, effort } = vi.mocked(AgentPicker).mock.lastCall![0]
+  return [model, effort!] as const
+}
 
 const setup: AgentSetup = {
   configuration: { provider: 'codex', access: 'native', baseUrl: '', model: '', hasApiKey: false },
@@ -23,6 +40,7 @@ it('keeps both placeholders disabled until connection setup is available', () =>
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
+      ...frame,
       setup: null,
       modelLoad: { status: 'idle' },
       disabled: true,
@@ -30,19 +48,21 @@ it('keeps both placeholders disabled until connection setup is available', () =>
       onChange: vi.fn(),
     }),
   )
-  const [model, effort] = vi.mocked(Select).mock.calls.map(([props]) => props)
+  const [model, effort] = sections()
   expect(model.loading).toBe(true)
   expect(model.disabled).toBe(true)
   expect(model.options).toEqual([])
   expect(effort.disabled).toBe(true)
+  expect(vi.mocked(AgentPicker).mock.lastCall![0].disabled).toBe(true)
   model.onOpenChange!(true)
   expect(onLoad).not.toHaveBeenCalled()
 })
 
-it('does not invent a default model while capabilities are unknown and reserves effort space', () => {
+it('does not invent a default model while capabilities are unknown and keeps the effort row', () => {
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
+      ...frame,
       setup,
       modelLoad: { status: 'idle' },
       disabled: false,
@@ -50,10 +70,10 @@ it('does not invent a default model while capabilities are unknown and reserves 
       onChange: vi.fn(),
     }),
   )
-  const [model, effort] = vi.mocked(Select).mock.calls.map(([props]) => props)
+  const [model, effort] = sections()
   expect(model.options).toEqual([])
   expect(model.placeholder).toBe('agent.model')
-  expect(effort.placeholder).toBe('agent.reasoningEffort')
+  expect(effort.label).toBe('agent.reasoningEffort')
   expect(effort.disabled).toBe(true)
   model.onOpenChange!(true)
   expect(onLoad).toHaveBeenCalledTimes(1)
@@ -63,6 +83,7 @@ it('restores the saved model and reasoning labels before any catalog has been fe
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
+      ...frame,
       setup: {
         ...setup,
         configuration: {
@@ -81,7 +102,7 @@ it('restores the saved model and reasoning labels before any catalog has been fe
       onChange: vi.fn(),
     }),
   )
-  const [model, effort] = vi.mocked(Select).mock.calls.map(([props]) => props)
+  const [model, effort] = sections()
   expect(model.displayValue).toBe('Model A')
   expect(effort.displayValue).toBe('High')
   expect(model.options).toEqual([])
@@ -89,7 +110,7 @@ it('restores the saved model and reasoning labels before any catalog has been fe
   expect(model.disabled).toBe(false)
   expect(effort.disabled).toBe(false)
   expect(onLoad).not.toHaveBeenCalled()
-  effort.onOpenChange!(true)
+  model.onOpenChange!(true)
   expect(onLoad).toHaveBeenCalledTimes(1)
 })
 
@@ -98,9 +119,10 @@ it('preserves saved choices while loading or retrying the catalog', () => {
     { status: 'loading' },
     { status: 'error', message: 'offline' },
   ] as const) {
-    vi.mocked(Select).mockClear()
+    vi.mocked(AgentPicker).mockClear()
     renderToStaticMarkup(
       createElement(AgentModelMenu, {
+        ...frame,
         setup: {
           ...setup,
           configuration: {
@@ -114,7 +136,7 @@ it('preserves saved choices while loading or retrying the catalog', () => {
         onChange: vi.fn(),
       }),
     )
-    const [model, effort] = vi.mocked(Select).mock.calls.map(([props]) => props)
+    const [model, effort] = sections()
     expect(model.displayValue).toBe('saved-model')
     expect(effort.displayValue).toBe('high')
     expect(model.disabled).toBe(false)
@@ -126,6 +148,7 @@ it('shows a loading menu without selectable fake options or duplicate requests',
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
+      ...frame,
       setup,
       modelLoad: { status: 'loading' },
       disabled: false,
@@ -133,7 +156,7 @@ it('shows a loading menu without selectable fake options or duplicate requests',
       onChange: vi.fn(),
     }),
   )
-  const [model, effort] = vi.mocked(Select).mock.calls.map(([props]) => props)
+  const [model, effort] = sections()
   expect(model.loading).toBe(true)
   expect(model.placeholder).toBe('agent.model')
   expect(model.emptyText).toBe('agent.loadingModelOptions')
@@ -148,6 +171,7 @@ it('keeps a failure visible until the user retries', () => {
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
+      ...frame,
       setup,
       modelLoad: { status: 'error', message: 'Catalog unavailable' },
       disabled: false,
@@ -155,7 +179,7 @@ it('keeps a failure visible until the user retries', () => {
       onChange: vi.fn(),
     }),
   )
-  const model = vi.mocked(Select).mock.calls[0][0]
+  const [model] = sections()
   expect(model.placeholder).toBe('agent.model')
   expect(model.emptyText).toBe('Catalog unavailable')
   expect(model.action?.closeOnSelect).toBe(false)
@@ -170,6 +194,7 @@ it('shows cached controls and refreshes the catalog only when a menu opens', () 
     onChange = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
+      ...frame,
       setup: {
         ...setup,
         nativeControls: [
@@ -193,7 +218,7 @@ it('shows cached controls and refreshes the catalog only when a menu opens', () 
       onChange,
     }),
   )
-  const [model, effort] = vi.mocked(Select).mock.calls.map(([props]) => props)
+  const [model, effort] = sections()
   expect(model.value).toBe('model-a')
   expect(effort.value).toBe('high')
   expect(model.loading).toBe(false)
@@ -207,6 +232,7 @@ it('does not show unsupported reasoning controls after discovery', () => {
   const onLoad = vi.fn()
   renderToStaticMarkup(
     createElement(AgentModelMenu, {
+      ...frame,
       setup: { ...setup, nativeControls: [] },
       modelLoad: { status: 'idle' },
       disabled: false,
@@ -214,8 +240,9 @@ it('does not show unsupported reasoning controls after discovery', () => {
       onChange: vi.fn(),
     }),
   )
-  expect(Select).toHaveBeenCalledTimes(1)
-  expect(vi.mocked(Select).mock.calls[0][0].options).toEqual([])
+  const { model, effort } = vi.mocked(AgentPicker).mock.lastCall![0]
+  expect(effort).toBeUndefined()
+  expect(model.options).toEqual([])
 })
 
 it('opens the configured API service catalog and selects another model for chat', async () => {
@@ -232,11 +259,12 @@ it('opens the configured API service catalog and selects another model for chat'
   vi.mocked(agentCommand).mockResolvedValue({
     apiCatalog: { source: 'remote', models: ids.map((id) => ({ id, label: id })) },
   })
-  const props = () => vi.mocked(Select).mock.lastCall![0]
+  const props = () => vi.mocked(AgentPicker).mock.lastCall![0].model
   try {
     flushSync(() =>
       root.render(
         createElement(AgentModelMenu, {
+          ...frame,
           setup: {
             ...setup,
             configuration: {

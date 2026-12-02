@@ -358,6 +358,7 @@ export const zhCN: LocaleDict = {
     failed: '这次请求没有完成',
     connectionSettings: '连接设置',
     harness: 'Agent 运行环境',
+    attachFiles: '添加图片或文件',
     apiKey: 'API 密钥',
     harnessHelp: '选择要配置的 Agent runtime',
     harnessConnection: '{{provider}} 连接',

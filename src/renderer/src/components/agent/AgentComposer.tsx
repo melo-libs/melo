@@ -10,7 +10,6 @@ import type {
 import { Icon } from '../Icon'
 import { Button } from '../ui/Button'
 import { AgentModelMenu } from './AgentModelMenu'
-import { Select } from '../ui/Select'
 import type { AgentModelLoadState } from '../../store/agent'
 import { AgentAttachments } from './AgentAttachments'
 import { AgentBrandIcon, agentHarnessBrand } from './AgentBrandIcon'
@@ -52,7 +51,8 @@ export function AgentComposer({
 }: {
   attachments: AgentAttachment[]
   draggingFiles: boolean
-  onPasteAttachments(): Promise<boolean>
+  /** Without files, reads the clipboard; with files, attaches them as a drop would. */
+  onPasteAttachments(files?: File[]): Promise<boolean>
   receivingFiles: boolean
   onRemoveAttachment(id: string): void
   draft: string
@@ -81,6 +81,8 @@ export function AgentComposer({
 }) {
   const { t } = useTranslation()
   const input = useRef<HTMLTextAreaElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+  const controlsDisabled = running || busy || loading
   useLayoutEffect(() => {
     input.current?.focus()
   }, [focusKey, connected])
@@ -177,16 +179,37 @@ export function AgentComposer({
       <div className="agent-compose-actions">
         {connected && (
           <>
-            <div className="agent-runtime-select">
-              <Select
-                className="agent-picker"
-                contentClassName="agent-picker-menu"
-                side="top"
-                align="start"
-                icon={<AgentBrandIcon brand={agentHarnessBrand(provider)} size={14} />}
-                label="Harness"
-                value={provider}
-                options={[
+            <button
+              type="button"
+              className="agent-attach"
+              aria-label={t('agent.attachFiles')}
+              title={t('agent.attachFiles')}
+              disabled={controlsDisabled}
+              onClick={() => filePicker.current?.click()}
+            >
+              <Icon name="plus" size={16} />
+            </button>
+            <input
+              ref={filePicker}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? [])
+                // Clear so choosing the same file again still fires a change.
+                event.currentTarget.value = ''
+                if (files.length) void onPasteAttachments(files)
+              }}
+            />
+            <AgentModelMenu
+              setup={setup?.configuration.provider === provider ? setup : null}
+              modelLoad={modelLoad}
+              disabled={controlsDisabled}
+              icon={<AgentBrandIcon brand={agentHarnessBrand(provider)} size={14} />}
+              harness={{
+                label: t('agent.harness'),
+                value: provider,
+                options: [
                   {
                     value: 'claude',
                     label: 'Claude Code',
@@ -197,16 +220,11 @@ export function AgentComposer({
                     label: 'Codex',
                     icon: <AgentBrandIcon brand="codex" size={14} />,
                   },
-                ]}
-                disabled={running || busy || loading}
-                onChange={onProvider}
-                action={{ label: t('agent.connectionSettings'), onSelect: onSettings }}
-              />
-            </div>
-            <AgentModelMenu
-              setup={setup?.configuration.provider === provider ? setup : null}
-              modelLoad={modelLoad}
-              disabled={running || busy || loading}
+                ],
+                disabled: controlsDisabled,
+                onChange: onProvider,
+                settings: { label: t('agent.connectionSettings'), onSelect: onSettings },
+              }}
               onLoad={onLoadModels}
               onChange={onModelChange}
             />
