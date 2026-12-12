@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import * as Tooltip from '@radix-ui/react-tooltip'
 import { Icon } from '../Icon'
@@ -91,9 +92,86 @@ function Action({ action }: { action: NonNullable<AgentPickerSection['action']> 
   )
 }
 
+function Choices({ section }: { section: AgentPickerSection }) {
+  return (
+    <DropdownMenu.RadioGroup
+      className="agent-picker-options"
+      value={section.value}
+      onValueChange={section.onChange}
+    >
+      {section.options.map((option) => (
+        <DropdownMenu.RadioItem
+          key={option.value}
+          value={option.value}
+          disabled={section.disabled}
+          className={cn('sel-opt', option.value === section.value && 'sel-active')}
+        >
+          <span className="sel-option-label">
+            <span className="sel-option-text">{option.label}</span>
+          </span>
+          <span className="sel-ck">
+            <Icon name="tick" size={14} />
+          </span>
+        </DropdownMenu.RadioItem>
+      ))}
+    </DropdownMenu.RadioGroup>
+  )
+}
+
 /**
- * Model and reasoning effort behind one trigger: they are both "how hard and
- * with what" for the next message, so they read as one choice in the prompt bar.
+ * One bare prompt-bar chip that opens upward. The composer sits at the bottom of a
+ * narrow panel that often touches the window edge, so menus grow up, never sideways.
+ */
+function PickerMenu({
+  section,
+  text,
+  disabled,
+  className,
+  children,
+}: {
+  section: AgentPickerSection
+  text: string
+  disabled: boolean
+  className?: string
+  children?: ReactNode
+}) {
+  return (
+    <DropdownMenu.Root onOpenChange={section.onOpenChange}>
+      <DropdownMenu.Trigger
+        className={cn('sel-btn agent-picker', className)}
+        disabled={disabled}
+        aria-label={section.label}
+        title={text}
+      >
+        <span className="sel-value">{text}</span>
+        <span className="sel-chev">
+          <Icon name="chev" size={12} />
+        </span>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className={cn('sel-pop agent-picker-menu', className && `${className}-menu`)}
+          side="top"
+          align="start"
+          sideOffset={6}
+          collisionPadding={12}
+          aria-busy={section.loading || undefined}
+        >
+          <DropdownMenu.Label className={cn('sel-label', section.description && 'sel-label-help')}>
+            {section.label}
+          </DropdownMenu.Label>
+          <Status section={section} />
+          {!section.loading && <Choices section={section} />}
+          {children}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+/**
+ * Model and reasoning effort as two chips. Effort gets its own menu because some
+ * harnesses expose six levels, which no longer fit beside a long model list.
  */
 export function AgentPicker({
   model,
@@ -104,96 +182,29 @@ export function AgentPicker({
   effort?: AgentPickerSection
   disabled: boolean
 }) {
-  const modelText = sectionText(model)
-  // Effort only joins the trigger once it has a real value; a placeholder there would be noise.
+  // Effort only shows once it has a real value; a placeholder chip would be noise.
   const effortText =
     effort &&
     (effort.displayValue ?? effort.options.find((option) => option.value === effort.value)?.label)
   return (
-    <DropdownMenu.Root onOpenChange={model.onOpenChange}>
-      <DropdownMenu.Trigger
-        className="sel-btn agent-picker"
-        disabled={disabled}
-        aria-label={model.label}
-        title={[modelText, effortText].filter(Boolean).join(' · ')}
-      >
-        <span className="sel-value">{modelText}</span>
-        {effortText && <span className="agent-picker-effort">{effortText}</span>}
-        <span className="sel-chev">
-          <Icon name="chev" size={12} />
-        </span>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          className="sel-pop agent-picker-menu"
-          side="top"
-          align="start"
-          sideOffset={6}
-          collisionPadding={12}
-          aria-busy={model.loading || undefined}
-        >
-          <DropdownMenu.Label className={cn('sel-label', model.description && 'sel-label-help')}>
-            {model.label}
-          </DropdownMenu.Label>
-          <Status section={model} />
-          {!model.loading && (
-            <DropdownMenu.RadioGroup value={model.value} onValueChange={model.onChange}>
-              {model.options.map((option) => (
-                <DropdownMenu.RadioItem
-                  key={option.value}
-                  value={option.value}
-                  disabled={model.disabled}
-                  className={cn('sel-opt', option.value === model.value && 'sel-active')}
-                >
-                  <span className="sel-option-label">
-                    <span className="sel-option-text">{option.label}</span>
-                  </span>
-                  <span className="sel-ck">
-                    <Icon name="tick" size={14} />
-                  </span>
-                </DropdownMenu.RadioItem>
-              ))}
-            </DropdownMenu.RadioGroup>
-          )}
-          {!model.loading && model.options.length > 0 && model.notice && (
-            <div className="sel-description" role="status">
-              {model.notice}
-            </div>
-          )}
-          {!model.loading && model.action && <Action action={model.action} />}
-          {model.description && <Help text={model.description} label={model.descriptionLabel} />}
-          {effort && (
-            <>
-              <DropdownMenu.Separator className="sel-separator" />
-              <div className="agent-picker-effort-row">
-                <DropdownMenu.Label className="sel-label">{effort.label}</DropdownMenu.Label>
-                {effort.options.length > 0 && !effort.loading ? (
-                  <DropdownMenu.RadioGroup
-                    className="agent-picker-segments"
-                    value={effort.value}
-                    onValueChange={effort.onChange}
-                  >
-                    {effort.options.map((option) => (
-                      <DropdownMenu.RadioItem
-                        key={option.value}
-                        value={option.value}
-                        disabled={effort.disabled}
-                        className="agent-picker-segment"
-                        // Keep the menu open so the effort can be compared and changed in place.
-                        onSelect={(event) => event.preventDefault()}
-                      >
-                        {option.label}
-                      </DropdownMenu.RadioItem>
-                    ))}
-                  </DropdownMenu.RadioGroup>
-                ) : (
-                  <span className="agent-picker-effort-value">{effortText}</span>
-                )}
-              </div>
-            </>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+    <>
+      <PickerMenu section={model} text={sectionText(model)} disabled={disabled}>
+        {!model.loading && model.options.length > 0 && model.notice && (
+          <div className="sel-description" role="status">
+            {model.notice}
+          </div>
+        )}
+        {!model.loading && model.action && <Action action={model.action} />}
+        {model.description && <Help text={model.description} label={model.descriptionLabel} />}
+      </PickerMenu>
+      {effort && effortText && (
+        <PickerMenu
+          section={effort}
+          text={effortText}
+          disabled={disabled || !!effort.disabled}
+          className="agent-effort"
+        />
+      )}
+    </>
   )
 }

@@ -1576,19 +1576,6 @@ details.agent-tool {
     background: var(--paper-3);
   }
 }
-.agent-picker-effort {
-  flex-shrink: 0;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--paper-2);
-  color: var(--ink-3);
-  font-size: 11.5px;
-  line-height: 16px;
-  .agent-picker:hover:not(:disabled) > &,
-  .agent-picker[data-state='open'] > & {
-    background: var(--paper-3);
-  }
-}
 // Bare like the picker beside it: the "+" only shows its well when hovered.
 .agent-attach {
   display: inline-flex;
@@ -1613,50 +1600,14 @@ details.agent-tool {
     color: var(--ink-4);
   }
 }
-.agent-picker-effort-row {
-  display: flex;
-  flex-direction: column;
-  padding-bottom: 2px;
+// Codex lists ten or more models; the list scrolls inside the menu instead of pushing it off screen.
+.agent-picker-options {
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
-.agent-picker-effort-value {
-  padding: 0 9px 6px;
-  color: var(--ink-2);
-  font-size: 12px;
-}
-// Effort is one of a few ordered steps, so it reads as a segmented control, not a list.
-.agent-picker-segments {
-  display: grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  padding: 3px;
-  border-radius: 9px;
-  background: var(--paper-2);
-}
-.agent-picker-segment {
-  padding: 5px 8px;
-  text-align: center;
-  border-radius: 6px;
-  color: var(--ink-3);
-  font-size: 12px;
-  white-space: nowrap;
-  outline: none;
-  cursor: default;
-  transition:
-    background 100ms var(--ease),
-    color 100ms var(--ease);
-  &[data-highlighted] {
-    color: var(--ink);
-  }
-  &[data-state='checked'] {
-    background: var(--paper);
-    color: var(--ink);
-    box-shadow:
-      0 0 0 0.5px var(--hairline),
-      0 1px 2px rgb(0 0 0 / 0.06);
-  }
-  &[data-disabled] {
-    opacity: 0.5;
-  }
+.agent-effort-menu.agent-picker-menu {
+  width: 168px;
 }
 .agent-spacer {
   flex: 1;
@@ -1690,6 +1641,7 @@ details.agent-tool {
 }
 .agent-picker-menu {
   width: 260px;
+  overflow-x: hidden;
   max-width: calc(100vw - 24px);
   padding: 6px;
   border: 0;
@@ -1699,6 +1651,10 @@ details.agent-tool {
     var(--shadow-lg);
   .sel-opt {
     min-height: 32px;
+    // Radix moves the highlight with the pointer; a second :hover tint would show two active rows.
+    &:hover:not([data-highlighted]) {
+      background: transparent;
+    }
   }
   // A neutral check: the selection is a fact, not a call to action.
   .sel-opt .sel-ck {
