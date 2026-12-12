@@ -1,21 +1,25 @@
 import { agentTool, AGENT_TOOLS } from '@shared/agentCapabilities'
+import { WORKSPACE_ROOT_TARGET } from '@shared/agentActivity'
 import type { AgentMessage } from '@shared/types/agent'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon } from '../Icon'
 import { NativePermissionDetail } from './AgentPermission'
 
-type SummaryKind = 'read' | 'search' | 'edit' | 'other'
-const SUMMARY_ORDER: SummaryKind[] = ['read', 'search', 'edit', 'other']
+type SummaryKind = 'read' | 'browse' | 'search' | 'command' | 'edit' | 'other'
+const SUMMARY_ORDER: SummaryKind[] = ['read', 'browse', 'search', 'command', 'edit', 'other']
 const SEARCH_TOOLS = new Set<string>([AGENT_TOOLS.search.name, AGENT_TOOLS.searchHistory.name])
 
 function summaryKind(message: AgentMessage): SummaryKind {
+  if (message.content === AGENT_TOOLS.listFiles.name) return 'browse'
   switch (message.toolActivity?.kind) {
     case 'read':
     case 'fetch':
       return 'read'
     case 'search':
       return 'search'
+    case 'execute':
+      return 'command'
     case 'edit':
     case 'delete':
     case 'move':
@@ -25,6 +29,28 @@ function summaryKind(message: AgentMessage): SummaryKind {
   const tool = agentTool(message.content)
   if (!tool) return 'other'
   return tool.readOnly ? 'read' : 'edit'
+}
+
+const fileName = (path: string) => path.split(/[\\/]/).pop()
+
+/** Steps that read as one line when they run back to back: "Browse Inbox, Projects". */
+function groupKey(message: AgentMessage) {
+  if (message.approval || message.toolStatus !== 'completed') return
+  if (message.content === AGENT_TOOLS.listFiles.name || SEARCH_TOOLS.has(message.content))
+    return message.content
+  if (message.toolActivity?.kind === 'read' && !agentTool(message.content)) return 'read'
+  return message.content === AGENT_TOOLS.readDocument.name ? 'read' : undefined
+}
+
+function groupSteps(messages: AgentMessage[]) {
+  const groups: AgentMessage[][] = []
+  for (const message of messages) {
+    const last = groups.at(-1)
+    const key = groupKey(message)
+    if (last && key && groupKey(last[0]) === key) last.push(message)
+    else groups.push([message])
+  }
+  return groups
 }
 
 export function AgentActivity({
@@ -45,7 +71,29 @@ export function AgentActivity({
     agentTool(message.content) || message.content === 'network_fallback'
       ? t(`agent.tools.${message.content}`)
       : t(`agent.activityKinds.${message.toolActivity?.kind ?? 'other'}`)
-  const target = (message: AgentMessage) => message.toolActivity?.target?.split(/[\\/]/).pop()
+  /** The step in the user's terms: a verb and what it acted on, falling back to the tool's name. */
+  const describe = (message: AgentMessage): { verb: string; object?: string } => {
+    const { target, detail } = message.toolActivity ?? {}
+    if (message.content === AGENT_TOOLS.listFiles.name && target)
+      return {
+        verb: t('agent.activityVerbs.browse'),
+        // Folders keep their path: "融资" alone does not say where it lives.
+        object: target === WORKSPACE_ROOT_TARGET ? t('agent.workspaceRoot') : target,
+      }
+    if (SEARCH_TOOLS.has(message.content) && detail)
+      return { verb: t('agent.activityVerbs.search'), object: `“${detail}”` }
+    // Without a stated purpose (Codex, older records) the command itself is the best object.
+    if (message.toolActivity?.kind === 'execute' && (detail || message.content))
+      return {
+        verb: t('agent.activityVerbs.execute'),
+        object: detail ?? message.content.split('\n')[0],
+      }
+    return { verb: label(message), object: target && fileName(target) }
+  }
+  const headline = (message: AgentMessage) => {
+    const { verb, object } = describe(message)
+    return [verb, object].filter(Boolean).join(' ')
+  }
   const current = active
     ? messages.findLast((message) => message.toolStatus === 'pending')
     : undefined
@@ -69,7 +117,7 @@ export function AgentActivity({
             ? waiting
               ? t('agent.waitingForYou')
               : current
-                ? [label(current), target(current)].filter(Boolean).join(' ')
+                ? headline(current)
                 : t('agent.activityWorking')
             : summary || t('agent.activityDetails')}
         </span>
@@ -77,8 +125,16 @@ export function AgentActivity({
       </button>
       {/* Kept mounted while folded so command details stay in the transcript. */}
       <div className="agent-activity-trace" hidden={!open}>
-        {messages.map((message) => {
+        {groupSteps(messages).map((group) => {
+          const message = group[0]
           const approval = message.approval
+          const { verb, object } = describe(message)
+          const objects =
+            group.length > 1
+              ? group.map((step) => describe(step).object ?? '').filter(Boolean)
+              : object
+                ? [object]
+                : []
           const row = (
             <>
               <span className="agent-tool-label">
@@ -86,11 +142,14 @@ export function AgentActivity({
                   ? t(
                       `agent.nativeApproval.${approval.status === 'pending' ? 'expired' : approval.status}`,
                     )
-                  : label(message)}
+                  : verb}
               </span>
-              {message.toolActivity?.target && (
-                <span className="agent-tool-target" title={message.toolActivity.target}>
-                  {target(message)}
+              {objects.length > 0 && (
+                <span
+                  className="agent-tool-target"
+                  title={group.length > 1 ? objects.join('\n') : message.toolActivity?.target}
+                >
+                  {objects.join(t('agent.activitySummary.separator'))}
                 </span>
               )}
               {!approval && message.toolStatus === 'failed' && (

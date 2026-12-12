@@ -6,7 +6,9 @@ import { RuntimeEnvironment } from './runtimeEnvironment'
 import { HarnessProcess } from './harnessProcess'
 import { ownedMcpTool } from './toolIdentity'
 import { runtimeOutput } from './runtimeOutput'
-import type { AgentToolActivity } from '../../../shared/agentActivity'
+import { WORKSPACE_ROOT_TARGET, type AgentToolActivity } from '../../../shared/agentActivity'
+import { AGENT_TOOLS, type AgentToolName } from '../../../shared/agentCapabilities'
+import { z } from 'zod'
 import { ApprovalUnavailableError } from '../approval'
 
 function toolFileTarget(input: unknown): string | undefined {
@@ -14,6 +16,43 @@ function toolFileTarget(input: unknown): string | undefined {
   if ('file_path' in input && typeof input.file_path === 'string') return input.file_path
   if ('path' in input && typeof input.path === 'string') return input.path
   return undefined
+}
+
+const DETAIL_LIMIT = 200
+const toolArguments = z.object({ arguments: z.record(z.string(), z.unknown()) })
+const listFilesInput = z.object({ directory: z.string() })
+const searchInput = z.object({ query: z.string() })
+// Claude Code asks the model for a one-line purpose with every shell command.
+const commandInput = z.union([
+  z.object({ description: z.string() }),
+  z.object({ command_description: z.string() }).transform((input) => ({
+    description: input.command_description,
+  })),
+])
+
+/** The object of a step in the user's terms, so the trace says what was browsed, searched or run. */
+export function toolSubject(
+  rawInput: unknown,
+  provider: AgentConfiguration['provider'],
+  owned: AgentToolName | undefined,
+  kind: AgentToolActivity['kind'] | undefined,
+): Pick<AgentToolActivity, 'target' | 'detail'> {
+  // Codex wraps MCP arguments; Claude passes them as the raw input.
+  const input =
+    owned && provider === 'codex' ? toolArguments.safeParse(rawInput).data?.arguments : rawInput
+  if (owned === AGENT_TOOLS.listFiles.name) {
+    const directory = listFilesInput.safeParse(input).data?.directory
+    return directory === undefined ? {} : { target: directory || WORKSPACE_ROOT_TARGET }
+  }
+  if (owned === AGENT_TOOLS.search.name || owned === AGENT_TOOLS.searchHistory.name) {
+    const query = searchInput.safeParse(input).data?.query
+    return query ? { detail: query.slice(0, DETAIL_LIMIT) } : {}
+  }
+  if (kind === 'execute') {
+    const description = commandInput.safeParse(input).data?.description
+    return description ? { detail: description.slice(0, DETAIL_LIMIT) } : {}
+  }
+  return {}
 }
 
 interface Tools {
@@ -86,7 +125,7 @@ export function createRuntimeFactory(options: {
     }
     request.signal.addEventListener('abort', abortStartup, { once: true })
     const toolPresentations = new Map<string, { title: string; activity?: AgentToolActivity }>()
-    const ownedTools = new Map<string, string>()
+    const ownedTools = new Map<string, AgentToolName>()
     const update = ({ update }: SessionNotification) => {
       if (update.sessionUpdate === 'plan') {
         request.onEvent({
@@ -126,12 +165,24 @@ export function createRuntimeFactory(options: {
         const previous = toolPresentations.get(update.toolCallId)
         const title = update.title ? output.sanitize(update.title) : (previous?.title ?? 'Tool')
         const kind = update.kind ?? previous?.activity?.kind
+        const subject = toolSubject(
+          update.rawInput,
+          configuration.provider,
+          ownedTools.get(update.toolCallId),
+          kind,
+        )
         const target =
           update.locations?.[0]?.path ??
+          subject.target ??
           toolFileTarget(update.rawInput) ??
           previous?.activity?.target
+        const detail = subject.detail ?? previous?.activity?.detail
         const activity = kind
-          ? { kind, ...(target && { target: output.sanitize(target) }) }
+          ? {
+              kind,
+              ...(target && { target: output.sanitize(target) }),
+              ...(detail && { detail: output.sanitize(detail) }),
+            }
           : undefined
         toolPresentations.set(update.toolCallId, { title, activity })
         request.onEvent({

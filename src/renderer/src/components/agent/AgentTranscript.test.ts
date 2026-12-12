@@ -733,3 +733,38 @@ it('separates an overnight reply by its actual local date, without splitting aga
   expect(pending).not.toContain('agent.activityEnded')
   expect(pending).toContain('data-pending')
 })
+
+it('describes steps by what they acted on and merges back-to-back browsing', () => {
+  const step = (id: string, content: string, toolActivity: AgentMessage['toolActivity']) => ({
+    id,
+    role: 'tool' as const,
+    content,
+    toolStatus: 'completed' as const,
+    toolActivity,
+    createdAt: 1,
+  })
+  const html = renderToStaticMarkup(
+    createElement(AgentActivity, {
+      active: false,
+      messages: [
+        step('run', 'pdftotext a.pdf -', { kind: 'execute', detail: 'Extract PDF text' }),
+        step('raw', 'ls -la Projects\nmore', { kind: 'execute' }),
+        step('root', 'melo_list_files', { kind: 'other', target: '.' }),
+        step('projects', 'melo_list_files', { kind: 'other', target: 'Projects/融资' }),
+        step('search', 'melo_search', { kind: 'other', detail: 'BP' }),
+      ],
+    }),
+  )
+  const summary = html.slice(0, html.indexOf('</button>'))
+  expect(summary).toContain('agent.activitySummary.browse')
+  expect(summary).toContain('agent.activitySummary.command')
+  expect(summary).not.toContain('agent.activitySummary.read')
+  expect(html).toContain('Extract PDF text')
+  expect(html).toContain('ls -la Projects')
+  expect(html).not.toContain('ls -la Projects\nmore</span>')
+  expect(html).toContain('“BP”')
+  // The two folder steps read as one row.
+  expect(html.match(/agent\.activityVerbs\.browse/g)).toHaveLength(1)
+  expect(html).toContain('agent.workspaceRoot')
+  expect(html).toContain('Projects/融资')
+})

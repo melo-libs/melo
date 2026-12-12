@@ -702,7 +702,11 @@
 }
 details.agent-tool {
   display: block;
-  > summary:hover .agent-tool-label {
+  > summary:hover // English summaries are joined clauses ("searched once, ran 2 commands"); whichever comes first leads the sentence.
+.agent-activity-head > [role='status']::first-letter {
+    text-transform: uppercase;
+  }
+  .agent-tool-label {
     color: var(--ink-2);
   }
   pre {
