@@ -371,6 +371,7 @@ export const en = {
       },
     },
     organization: {
+      movedOne: 'Moved {{name}} to {{folder}}',
       completed: 'Organized {{count}} files',
       completed_one: 'Organized 1 file',
       completed_other: 'Organized {{count}} files',

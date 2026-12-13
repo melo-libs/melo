@@ -19,7 +19,10 @@ export function AgentFilingResult({
   const unresolved = filing.unresolved.length > 0
   const undone = filing.changes.length > 0 && !pending.length && !unresolved
   const partial = !undone && pending.length < filing.changes.length
-  const moved = filing.changes.filter((change) => change.kind === 'move').length
+  const moves = filing.changes.filter((change) => change.kind === 'move')
+  const moved = moves.length
+  // One file says where it went, so the reply above does not have to repeat it.
+  const single = moved === 1 && filing.changes.length === 1 ? moves[0] : undefined
   const label =
     filing.state === 'applying'
       ? 'applying'
@@ -31,7 +34,9 @@ export function AgentFilingResult({
             ? 'partiallyUndone'
             : filing.state === 'failed'
               ? 'failed'
-              : 'completed'
+              : single
+                ? 'movedOne'
+                : 'completed'
   return (
     <div className="agent-filing-result" data-undone={undone || undefined}>
       <details className="agent-filing-details">
@@ -46,6 +51,8 @@ export function AgentFilingResult({
             {t(`agent.organization.${label}`, {
               count: unresolved ? filing.unresolved.length : moved,
               total: filing.fileCount,
+              name: single?.path.split('/').pop(),
+              folder: single?.path.split('/').slice(0, -1).join('/') || t('agent.workspaceRoot'),
             })}
           </span>
           <Icon name="chev" size={12} />

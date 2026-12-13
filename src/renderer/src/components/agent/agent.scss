@@ -214,10 +214,14 @@
   min-width: 0;
   border-radius: var(--r-lg);
 }
+// A user message opens a turn: generous space above it, tight space inside the turn.
 .agent-message-anchor:has(.agent-user) {
   align-self: flex-end;
   max-width: 82%;
-  margin: 4px 0 18px;
+  margin: 28px 0 14px;
+}
+.agent-date-divider + .agent-message-anchor:has(.agent-user) {
+  margin-top: 4px;
 }
 .agent-message-anchor:has(.agent-quote) {
   max-width: 96%;
@@ -465,8 +469,13 @@
     margin: 2px 0;
   }
   a {
-    color: var(--link);
+    color: inherit;
+    text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
     text-underline-offset: 3px;
+    &:hover {
+      color: var(--link);
+      text-decoration-color: currentColor;
+    }
   }
   code {
     font: 12px var(--font-mono);
@@ -566,24 +575,32 @@
 .agent-image-loading {
   min-height: 80px;
 }
+// A file name is part of the sentence; it only takes the link color when pointed at.
 .agent-inline-file {
   display: inline;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--link);
+  color: inherit;
   font: inherit;
   text-align: inherit;
   text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
   text-underline-offset: 3px;
+  cursor: pointer;
+  &:hover {
+    color: var(--link);
+    text-decoration-color: currentColor;
+  }
 }
 .agent-assistant {
   position: relative;
 }
+// Under the reply's first line, away from the next user bubble on the right.
 .agent-copy {
   position: absolute;
-  right: 0;
-  bottom: -12px;
+  left: -6px;
+  bottom: -14px;
   opacity: 0;
   background: var(--paper);
 }
