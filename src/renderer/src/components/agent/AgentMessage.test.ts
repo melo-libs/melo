@@ -167,3 +167,9 @@ it('does not turn the conversation’s current document into a repeated message 
   expect(html).not.toContain('agent-quote')
   expect(html).not.toContain('Ideas.md')
 })
+
+it('keeps one highlight around a sentence that mixes code and links', () => {
+  const html = render('==建议把它移到 `Projects/` ，文件名保持不变。==')
+  expect(html.match(/<mark>/g)).toHaveLength(1)
+  expect(html).toContain('<mark>建议把它移到 <code>Projects/</code> ，文件名保持不变。</mark>')
+})

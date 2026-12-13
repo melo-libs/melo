@@ -429,6 +429,18 @@
     font-weight: 600;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
+    // The highlight is the one surface here; anything inside it reads as part of the sentence.
+    code {
+      padding: 0;
+      background: none;
+      font-size: 0.9em;
+      font-weight: 500;
+    }
+    a,
+    .agent-inline-file {
+      color: inherit;
+      text-decoration-color: color-mix(in oklch, currentColor 45%, transparent);
+    }
   }
   > :first-child {
     margin-top: 0;

@@ -18,18 +18,35 @@ function renderNode(
   onOpenMessage?: (id: string) => void,
   workspaceRoot?: string,
 ): ReactNode {
-  const children = node.content?.map((child, index) =>
-    renderNode(child, index, onOpenFile, onOpenMessage, workspaceRoot),
-  )
+  // One highlighted sentence is often several text runs (plain, code, link); wrapping
+  // each run in its own <mark> leaves seams, so a run of highlighted siblings shares one.
+  let children: ReactNode[] | undefined
+  if (node.content) {
+    children = []
+    let highlighted: ReactNode[] = []
+    const flush = () => {
+      if (highlighted.length)
+        children!.push(<mark key={`mark:${children!.length}`}>{highlighted}</mark>)
+      highlighted = []
+    }
+    node.content.forEach((child, index) => {
+      const marks = child.marks ?? []
+      if (child.type === 'text' && marks.some((mark) => mark.type === 'highlight')) {
+        const plain = { ...child, marks: marks.filter((mark) => mark.type !== 'highlight') }
+        highlighted.push(renderNode(plain, index, onOpenFile, onOpenMessage, workspaceRoot))
+        return
+      }
+      flush()
+      children!.push(renderNode(child, index, onOpenFile, onOpenMessage, workspaceRoot))
+    })
+    flush()
+  }
   if (node.type === 'text') {
     let text: ReactNode = node.text
     for (const mark of node.marks ?? []) {
       switch (mark.type) {
         case 'bold':
           text = <strong>{text}</strong>
-          break
-        case 'highlight':
-          text = <mark>{text}</mark>
           break
         case 'italic':
           text = <em>{text}</em>
