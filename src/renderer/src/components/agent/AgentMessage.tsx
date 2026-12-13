@@ -1,9 +1,7 @@
-import { Fragment, memo, useMemo, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Fragment, memo, useMemo, type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/core'
 import { IpcChannels } from '@shared/types/ipc'
 import { safeExternalUrl } from '../../lib/url'
-import { Icon } from '../Icon'
 import type { AgentContext } from '@shared/types/agent'
 import { AgentQuote } from './AgentQuote'
 import { AgentAttachments } from './AgentAttachments'
@@ -168,7 +166,6 @@ function renderNode(
 export const AgentMessage = memo(function AgentMessage({
   content,
   role,
-  complete,
   context,
   onOpenFile,
   onOpenMessage,
@@ -176,14 +173,11 @@ export const AgentMessage = memo(function AgentMessage({
 }: {
   content: string
   role: 'assistant' | 'user'
-  complete: boolean
   context?: AgentContext
   onOpenFile?(path: string): void
   onOpenMessage?(id: string): void
   workspaceRoot?: string
 }) {
-  const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
   const document = useMemo(
     () => (role === 'assistant' ? agentMarkdown : userMarkdown).parse(content),
     [content, role],
@@ -209,18 +203,6 @@ export const AgentMessage = memo(function AgentMessage({
       )}
       {content && (
         <div className={`agent-markdown${role === 'user' ? ' agent-user-text' : ''}`}>{body}</div>
-      )}
-      {role === 'assistant' && complete && content && (
-        <button
-          className="agent-quiet agent-copy"
-          aria-label={t(copied ? 'agent.copied' : 'agent.copyReply')}
-          onClick={() => {
-            void navigator.clipboard.writeText(content).then(() => setCopied(true))
-          }}
-        >
-          <Icon name={copied ? 'tick' : 'copy'} size={14} />
-          {copied && t('agent.copied')}
-        </button>
       )}
     </div>
   )

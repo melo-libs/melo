@@ -596,17 +596,40 @@
 .agent-assistant {
   position: relative;
 }
-// Under the reply's first line, away from the next user bubble on the right.
-.agent-copy {
-  position: absolute;
-  left: -6px;
-  bottom: -14px;
-  opacity: 0;
-  background: var(--paper);
+// A turn is one user message and everything answering it.
+.agent-turn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
-.agent-assistant:hover .agent-copy,
-.agent-assistant:focus-within .agent-copy {
+// A lone copy icon does not earn a line of its own: it sits in the space that already
+// separates this turn from the next, so it costs no height and never covers text.
+.agent-turn-actions {
+  position: absolute;
+  top: calc(100% - 4px);
+  left: -6px;
+  display: flex;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+// The newest turn has no following gap of its own, so it makes room for its icon.
+.agent-turn:last-child:has(> .agent-turn-actions) {
+  padding-bottom: 24px;
+  > .agent-turn-actions {
+    top: auto;
+    bottom: -2px;
+  }
+}
+.agent-turn:hover > .agent-turn-actions,
+.agent-turn-actions:focus-within,
+.agent-turn:last-child > .agent-turn-actions {
   opacity: 1;
+}
+.agent-copy {
+  width: 28px;
+  height: 28px;
+  color: var(--ink-3);
 }
 // Tool activity follows Beautiful UI's Thinking trace: one quiet header line, a hairline trace while open.
 .agent-activity {

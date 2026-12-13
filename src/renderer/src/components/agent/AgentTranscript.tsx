@@ -10,6 +10,7 @@ import { AgentDateDivider } from './AgentDateDivider'
 import { AgentPermission } from './AgentPermission'
 import { AgentReceipt } from './AgentReceipt'
 import { AgentFilingResult } from './AgentFilingResult'
+import { AgentCopyReply } from './AgentCopyReply'
 
 export function AgentTranscript({
   messages,
@@ -105,8 +106,14 @@ export function AgentTranscript({
           (message) =>
             activity.includes(message) || (message.role === 'assistant' && message.thought),
         )
+        const live =
+          running && group === groups.at(-1) && first.conversationId === activeConversation
+        const reply = group
+          .filter((message) => message.role === 'assistant' && message.content)
+          .map((message) => message.content)
+          .join('\n\n')
         return (
-          <Fragment key={first.id}>
+          <div className="agent-turn" key={first.id}>
             {imported.length > 0 &&
               !group.some((message) => message.receipt) &&
               dated(
@@ -131,11 +138,7 @@ export function AgentTranscript({
                   <AgentActivity
                     key={`process:${message.id}`}
                     messages={process}
-                    active={
-                      running &&
-                      group === groups.at(-1) &&
-                      first.conversationId === activeConversation
-                    }
+                    active={live}
                     waiting={group.some(
                       (item) =>
                         item.approval?.status === 'pending' &&
@@ -203,11 +206,7 @@ export function AgentTranscript({
                 if (message.role === 'tool') return null
                 // Its reasoning already sits in the process block; only words still to show.
                 if (!message.content) return block || null
-                const live =
-                  running &&
-                  message.conversationId === activeConversation &&
-                  message.id === messages.at(-1)?.id
-                const reply = (
+                const bubble = (
                   <ContextMenu.Root key={message.id}>
                     <ContextMenu.Trigger asChild>
                       <div
@@ -220,7 +219,6 @@ export function AgentTranscript({
                           role={message.role}
                           context={message.context}
                           workspaceRoot={message.workspaceRoot}
-                          complete={!live}
                           onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
                           onOpenMessage={onOpenMessage}
                         />
@@ -242,10 +240,10 @@ export function AgentTranscript({
                 return block ? (
                   <Fragment key={message.id}>
                     {block}
-                    {reply}
+                    {bubble}
                   </Fragment>
                 ) : (
-                  reply
+                  bubble
                 )
               })
               .map(
@@ -277,7 +275,8 @@ export function AgentTranscript({
                   onUndo={(ids) => onUndo(first.conversationId, ids)}
                 />,
               )}
-          </Fragment>
+            {reply && !live && <AgentCopyReply text={reply} />}
+          </div>
         )
       })}
     </>
