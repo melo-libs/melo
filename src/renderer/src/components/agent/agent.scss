@@ -1085,176 +1085,163 @@ details.agent-tool {
   opacity: 0.6;
 }
 .agent-changes,
+// A filing result looks like the attachment it started as, now in its new folder.
+// One container; everything inside it is flat: no inner borders, tiles or bordered buttons.
 .agent-filing-result {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
+  flex-direction: column;
+  max-width: 100%;
   margin: 4px 0 12px;
+  padding: 4px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--paper);
+  &[data-undone] {
+    background: transparent;
+    .file-thumbnail {
+      opacity: 0.45;
+    }
+  }
+}
+// The count is a label, the undo beside it is the action; they must not read alike.
+.agent-filing-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
+  padding: 0 0 0 8px;
   color: var(--ink-3);
   font-size: 12px;
-  line-height: 20px;
 }
-.agent-change-details,
-.agent-filing-details {
+// The whole row opens the file; the name button stretches over it, undo stays above.
+.agent-filing-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 0;
-  &[open] {
-    flex: 1;
+  min-height: 44px;
+  padding: 4px 4px 4px 6px;
+  border-radius: var(--r-md);
+  &:has(.agent-filing-meta > button):hover {
+    background: var(--paper-2);
   }
+  &:has(.agent-filing-meta > button:focus-visible) {
+    outline: 2px solid var(--accent-line);
+    outline-offset: -2px;
+  }
+  &[data-undone] .agent-filing-meta > * {
+    color: var(--ink-3);
+  }
+}
+// The same file mark as attachments, at a size where the type label stays whole.
+.agent-filing-row > .file-thumbnail {
+  width: 36px;
+  height: 40px;
+  overflow: visible;
+  background: none;
+  > .file-thumbnail-paper {
+    width: 28px;
+    height: 36px;
+    &::before {
+      background: var(--paper);
+    }
+  }
+  > .file-thumbnail-label {
+    right: -2px;
+    bottom: 2px;
+    max-width: none;
+  }
+}
+.agent-filing-folder {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  color: var(--ink-3);
+}
+.agent-filing-meta {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 18px;
+  > button,
+  > strong {
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 500;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  > button {
+    cursor: pointer;
+    outline: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+  }
+  > span {
+    overflow: hidden;
+    color: var(--ink-3);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.agent-filing-more {
   > summary {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
+    width: fit-content;
+    margin: 2px 0 2px 2px;
+    padding: 2px 6px;
+    border-radius: var(--r-sm);
+    color: var(--ink-3);
+    font-size: 12px;
     list-style: none;
     cursor: pointer;
-    border-radius: var(--r-sm);
-    > svg {
-      flex-shrink: 0;
+    &::-webkit-details-marker {
+      display: none;
     }
-    &:hover {
-      color: var(--ink-2);
-    }
-    &:focus-visible {
-      outline: 2px solid var(--accent-line);
-      outline-offset: 2px;
-    }
-  }
-  > summary::-webkit-details-marker {
-    display: none;
-  }
-  &[open] > summary > svg:last-child {
-    transform: rotate(90deg);
-  }
-}
-.agent-change-files,
-.agent-filing-files {
-  margin: 6px 0 0 20px;
-  > .agent-change-row > svg {
-    flex-shrink: 0;
-    color: var(--ink-3);
-  }
-  .agent-change-name.ui-button {
-    display: block;
-    align-self: flex-start;
-    min-width: 0;
-    max-width: 100%;
-    height: auto;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink);
-    font: inherit;
-    text-align: left;
-  }
-}
-.agent-change-undo.ui-button,
-.agent-filing-undo.ui-button {
-  flex-shrink: 0;
-  min-width: 0;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 400;
-  &:hover:not(:disabled) {
-    background: transparent;
-    color: var(--ink);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  &:disabled {
-    background: transparent;
-    color: var(--ink-4);
-  }
-}
-// Change lists: one quiet card of equal rows; per-file undo appears on hover, undo-all sits on the header line.
-.agent-changes {
-  position: relative;
-  display: block;
-  .agent-change-details > summary {
-    width: fit-content;
-    margin-left: -6px;
-    padding: 4px 6px;
-    border-radius: 8px;
-    color: var(--ink-2);
-    font-size: 13px;
-    font-weight: 500;
-    &:hover {
-      background: var(--paper-3);
-      color: var(--ink-2);
-    }
-    > svg:first-child {
-      color: var(--status-success);
-    }
-    > svg:last-child {
-      color: var(--ink-3);
-      transition: transform 200ms var(--ease);
-    }
-  }
-  .agent-change-files {
-    margin: 6px 0 2px;
-    padding: 4px;
-    border-radius: var(--r-lg);
-    background: var(--paper);
-    box-shadow:
-      0 0 0 1px var(--hairline-3),
-      var(--shadow-sm);
-    animation: agent-fade-up 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
-  }
-  .agent-change-row {
-    gap: 8px;
-    min-height: 32px;
-    padding: 0 6px 0 8px;
-    border-radius: 6px;
     &:hover {
       background: var(--paper-2);
-    }
-    > .agent-quiet {
-      min-height: 24px;
-      padding: 0 6px;
-      font-size: 12px;
-      opacity: 0;
-    }
-    &:hover > .agent-quiet,
-    > .agent-quiet:focus-visible {
-      opacity: 1;
+      color: var(--ink);
     }
   }
-  .agent-change-icon {
-    width: auto;
-    height: auto;
-    background: transparent;
-    color: var(--ink-3);
-    > svg {
-      width: 15px;
-      height: 15px;
-    }
+  &[open] > summary {
+    display: none;
   }
-  .agent-change-description {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
-    font-size: 13px;
-    line-height: 20px;
-    > .agent-change-name {
-      flex-shrink: 0;
-      max-width: 60%;
-    }
-    > span:not(.agent-change-name) {
-      font-size: 12px;
-    }
-  }
-  .agent-change-undo.ui-button {
-    position: absolute;
-    top: 4px;
-    right: 0;
-    height: 20px;
-    &:hover:not(:disabled) {
-      text-decoration: none;
-    }
-  }
+}
+// Actions inside the card are text, sitting above the row's stretched open target.
+.agent-filing-undo,
+.agent-change-undo,
+.agent-change-row-undo {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+// With several changes, each row's own undo shows only while that row is pointed at.
+.agent-change-row-undo {
+  opacity: 0;
+}
+.agent-filing-row:hover > .agent-change-row-undo,
+.agent-change-row-undo:focus-visible {
+  opacity: 1;
 }
 .agent-filing-unresolved {
   margin-top: 8px;

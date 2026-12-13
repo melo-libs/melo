@@ -334,7 +334,7 @@ export const zhCN: LocaleDict = {
       status: { pending: '正在接收…', stored: '已保存', failed: '接收失败', cancelled: '未接收' },
     },
     organization: {
-      movedOne: '已移动 {{name}} → {{folder}}',
+      showMore: '还有 {{count}} 个',
       completed: '已整理 {{count}} 个文件',
       completed_one: '已整理 1 个文件',
       completed_other: '已整理 {{count}} 个文件',

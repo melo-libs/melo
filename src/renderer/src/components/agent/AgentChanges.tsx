@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { AgentChange, AgentMessage, AgentPlanEntry } from '@shared/types/agent'
-import { Button } from '../ui/Button'
 import { Icon } from '../Icon'
+import { FileThumbnail } from '../ui/FileThumbnail'
 
 export function AgentPlan({ entries, active }: { entries: AgentPlanEntry[]; active: boolean }) {
   return (
@@ -36,71 +36,44 @@ export function AgentChanges({
   const pending = changes.filter((change) => !change.undone)
   const single = changes.length === 1
   const trashed = changes.every((change) => change.kind === 'trash')
-  // Rows name the file already, so a move only needs its destination folder.
+  const folder = (path: string) =>
+    path.split('/').slice(0, -1).join('/') || t('agent.workspaceRoot')
   const caption = (change: AgentChange) =>
-    change.kind === 'move'
-      ? t('agent.movedTo', { folder: change.path.split('/').slice(0, -1).join('/') || '/' })
-      : t(`agent.changeStatus.${change.kind}`)
-  const rows = changes.map((change) => (
-    <div className="agent-change-row" key={change.id} data-undone={change.undone || undefined}>
-      <span
-        className={`agent-change-icon${change.kind === 'create-folder' ? ' agent-folder-icon' : ''}`}
-      >
-        <Icon
-          name={
-            change.kind === 'create-folder'
-              ? 'folder'
-              : change.kind === 'trash'
-                ? 'trash'
-                : change.path.toLowerCase().endsWith('.md')
-                  ? 'fileMd'
-                  : 'file'
-          }
-          size={18}
-        />
-      </span>
-      <div className="agent-change-description">
-        {change.kind === 'trash' ||
-        change.kind === 'create-folder' ||
-        change.kind === 'smart-folder' ||
-        change.undone ? (
-          <span className="agent-change-name" title={change.path}>
-            {change.path.split('/').pop()}
-          </span>
-        ) : (
-          <button
-            className="agent-change-name"
-            onClick={() => onOpenFile(change.path)}
-            title={change.path}
-          >
-            {change.path.split('/').pop()}
-          </button>
-        )}
-        <span
-          title={
-            change.kind === 'move'
-              ? t('agent.movedPath', { from: change.source, to: change.path })
-              : undefined
-          }
-        >
-          {change.undone
-            ? t(change.kind === 'trash' ? 'agent.restored' : 'agent.undone')
-            : caption(change)}
-        </span>
-      </div>
-      {pending.length > 1 && !change.undone && (
-        <button className="agent-quiet" disabled={disabled} onClick={() => onUndo([change.id])}>
-          {t(change.kind === 'trash' ? 'agent.restore' : 'agent.undo')}
-        </button>
-      )}
-    </div>
-  ))
+    change.undone
+      ? t(change.kind === 'trash' ? 'agent.restored' : 'agent.undone')
+      : change.kind === 'move' && change.source
+        ? `${folder(change.source)} → ${folder(change.path)}`
+        : change.kind === 'create-note' || change.kind === 'edit'
+          ? `${t(`agent.changeStatus.${change.kind}`)} · ${folder(change.path)}`
+          : t(`agent.changeStatus.${change.kind}`)
+  const undoLabel = (change?: AgentChange) =>
+    t(
+      (change ? change.kind === 'trash' : trashed)
+        ? change || pending.length === 1
+          ? 'agent.restore'
+          : 'agent.restoreAll'
+        : change || pending.length === 1
+          ? 'agent.undo'
+          : 'agent.undoAll',
+    )
+  const undoAll = !!pending.length && (
+    <button
+      className="agent-quiet agent-change-undo"
+      disabled={disabled}
+      onClick={() => onUndo(pending.map((change) => change.id))}
+    >
+      {undoLabel()}
+    </button>
+  )
   if (!changes.length) return null
   return (
-    <div className="agent-changes" aria-label={t('agent.changes')}>
-      <details className="agent-change-details">
-        <summary>
-          <Icon name={pending.length ? 'tick' : 'history'} size={14} />
+    <div
+      className="agent-filing-result agent-changes"
+      aria-label={t('agent.changes')}
+      data-undone={!pending.length || undefined}
+    >
+      {!single && (
+        <div className="agent-filing-head">
           <span role="status">
             {t(
               !pending.length
@@ -109,41 +82,57 @@ export function AgentChanges({
                   : 'agent.undone'
                 : trashed
                   ? 'agent.trashedCount'
-                  : single
-                    ? `agent.changeStatus.${changes[0].kind}`
-                    : 'agent.changeCount',
+                  : 'agent.changeCount',
               { count: trashed && pending.length ? pending.length : changes.length },
             )}
           </span>
-          {single && (
-            <span className="agent-operation-target">
-              {changes[0].kind === 'move'
-                ? t('agent.movedPath', { from: changes[0].source, to: changes[0].path })
-                : changes[0].path}
-            </span>
-          )}
-          <Icon name="chev" size={12} />
-        </summary>
-        <div className="agent-change-files">{rows}</div>
-      </details>
-      {!!pending.length && (
-        <Button
-          className="agent-change-undo"
-          size="small"
-          disabled={disabled}
-          onClick={() => onUndo(pending.map((change) => change.id))}
-        >
-          {t(
-            trashed
-              ? pending.length === 1
-                ? 'agent.restore'
-                : 'agent.restoreAll'
-              : pending.length === 1
-                ? 'agent.undo'
-                : 'agent.undoAll',
-          )}
-        </Button>
+          {undoAll}
+        </div>
       )}
+      {changes.map((change) => (
+        <div className="agent-filing-row" key={change.id} data-undone={change.undone || undefined}>
+          {change.kind === 'create-folder' || change.kind === 'smart-folder' ? (
+            <span className="agent-filing-folder">
+              <Icon name="folder" size={20} />
+            </span>
+          ) : (
+            <FileThumbnail name={change.path.split('/').pop()!} />
+          )}
+          <div className="agent-filing-meta">
+            {change.kind === 'trash' ||
+            change.kind === 'create-folder' ||
+            change.kind === 'smart-folder' ||
+            change.undone ? (
+              <strong title={change.path}>{change.path.split('/').pop()}</strong>
+            ) : (
+              <button title={change.path} onClick={() => onOpenFile(change.path)}>
+                {change.path.split('/').pop()}
+              </button>
+            )}
+            <span
+              title={
+                change.kind === 'move'
+                  ? t('agent.movedPath', { from: change.source, to: change.path })
+                  : change.path
+              }
+            >
+              {caption(change)}
+            </span>
+          </div>
+          {single
+            ? undoAll
+            : pending.length > 1 &&
+              !change.undone && (
+                <button
+                  className="agent-quiet agent-change-row-undo"
+                  disabled={disabled}
+                  onClick={() => onUndo([change.id])}
+                >
+                  {undoLabel(change)}
+                </button>
+              )}
+        </div>
+      ))}
     </div>
   )
 }

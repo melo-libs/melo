@@ -408,7 +408,7 @@ it('shows Inbox receipt separately from changes and never offers import undo whi
   expect(imports).toBe('')
 })
 
-it('keeps a single trash result collapsed with one restore action, then records restoration', () => {
+it('shows a single trash result as one card row with one restore action, then records restoration', () => {
   const messages: AgentMessage[] = [
     {
       id: 'trash-result',
@@ -428,10 +428,10 @@ it('keeps a single trash result collapsed with one restore action, then records 
       }),
     )
   const html = render()
-  expect(html).toContain('<details class="agent-change-details">')
-  expect(html).not.toContain(' open')
-  expect(html).not.toContain('agent-card-heading')
-  expect(html).toContain('agent.trashedCount')
+  expect(html).toContain('agent-filing-row')
+  expect(html).not.toContain('agent-filing-head')
+  expect(html).not.toContain('<details')
+  expect(html).toContain('agent.changeStatus.trash')
   expect(html).toContain('report.pdf')
   expect(html.match(/<button/g)).toHaveLength(1)
   expect(html).toContain('agent.restore')
@@ -544,9 +544,15 @@ it('keeps filing completion to one collapsed receipt and undoes the remaining fi
   expect(html).not.toContain('<details class="agent-filing-details" open')
   expect(html).not.toContain('class="agent-quiet"')
   expect(html.match(/class="[^"]*agent-filing-undo/g)).toHaveLength(1)
-  const output = AgentFilingResult(props)
-  const undo = output.props.children[1] as ReactElement<{ onClick(): void }>
-  undo.props.onClick()
+  const findUndo = (node: unknown): ReactElement<{ onClick(): void }> | undefined => {
+    if (!node || typeof node !== 'object') return undefined
+    if (Array.isArray(node)) return node.map(findUndo).find(Boolean)
+    const element = node as ReactElement<{ className?: string; children?: unknown }>
+    return element.props?.className?.split(' ').includes('agent-filing-undo')
+      ? (element as ReactElement<{ onClick(): void }>)
+      : findUndo(element.props?.children)
+  }
+  findUndo(AgentFilingResult(props))!.props.onClick()
   expect(onUndo).toHaveBeenCalledOnce()
   expect(
     renderToStaticMarkup(createElement(AgentFilingResult, { ...props, disabled: true })),
