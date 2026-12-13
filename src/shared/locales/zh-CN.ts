@@ -104,7 +104,11 @@ export const zhCN: LocaleDict = {
       failed_other: '{{count}} 步没成功',
       separator: '，',
     },
+    workedFor_one: '处理了 1 秒',
+    workedFor_other: '处理了 {{count}} 秒',
     activityVerbs: {
+      read: '读取',
+      think: '思考',
       browse: '浏览',
       search: '搜索',
       execute: '运行',

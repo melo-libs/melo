@@ -33,13 +33,30 @@ function summaryKind(message: AgentMessage): SummaryKind {
 
 const fileName = (path: string) => path.split(/[\\/]/).pop()
 
+const isThought = (message: AgentMessage) => message.role === 'assistant' && !!message.thought
+
 /** Steps that read as one line when they run back to back: "Browse Inbox, Projects". */
 function groupKey(message: AgentMessage) {
+  // Reasoning split only by hidden events is still one train of thought.
+  if (isThought(message)) return 'thought'
   if (message.approval || message.toolStatus !== 'completed') return
   if (message.content === AGENT_TOOLS.listFiles.name || SEARCH_TOOLS.has(message.content))
     return message.content
   if (message.toolActivity?.kind === 'read' && !agentTool(message.content)) return 'read'
   return message.content === AGENT_TOOLS.readDocument.name ? 'read' : undefined
+}
+
+/** The first sentence stands in for the whole thought until it is opened. */
+// Latin stops only end a sentence before a space, so "report.pdf" stays whole.
+const firstSentence = (text: string) => text.trim().split(/(?<=[。！？])|(?<=[.!?])\s+|\n/)[0]
+
+/** Wall-clock span of the turn's process: from the first step to the end of the last one. */
+function processSeconds(messages: AgentMessage[]) {
+  const start = messages[0].createdAt
+  const end = Math.max(
+    ...messages.map((message) => message.createdAt + (message.thought?.durationMs ?? 0)),
+  )
+  return Math.max(1, Math.round((end - start) / 1000))
 }
 
 function groupSteps(messages: AgentMessage[]) {
@@ -74,6 +91,8 @@ export function AgentActivity({
   /** The step in the user's terms: a verb and what it acted on, falling back to the tool's name. */
   const describe = (message: AgentMessage): { verb: string; object?: string } => {
     const { target, detail } = message.toolActivity ?? {}
+    if (message.toolActivity?.kind === 'read' && target && !agentTool(message.content))
+      return { verb: t('agent.activityVerbs.read'), object: fileName(target) }
     if (message.content === AGENT_TOOLS.listFiles.name && target)
       return {
         verb: t('agent.activityVerbs.browse'),
@@ -94,14 +113,23 @@ export function AgentActivity({
     const { verb, object } = describe(message)
     return [verb, object].filter(Boolean).join(' ')
   }
-  const current = active
-    ? messages.findLast((message) => message.toolStatus === 'pending')
-    : undefined
+  const last = messages.at(-1)
+  // Streaming reasoning with nothing said yet: the model is thinking right now.
+  const thinking = active && last && isThought(last) && !last.content
+  const current =
+    active && !thinking
+      ? messages.findLast((message) => message.toolStatus === 'pending')
+      : undefined
+  const steps = messages.filter((message) => !isThought(message))
+  const seconds = processSeconds(messages)
+  const worked = steps.length
+    ? t('agent.workedFor', { count: seconds })
+    : t('agent.thoughtFor', { count: seconds })
   const counts = new Map<SummaryKind, number>()
-  for (const message of messages)
+  for (const message of steps)
     if (!message.approval && message.toolStatus !== 'failed' && message.toolStatus !== 'cancelled')
       counts.set(summaryKind(message), (counts.get(summaryKind(message)) ?? 0) + 1)
-  const failed = messages.filter((message) => message.toolStatus === 'failed').length
+  const failed = steps.filter((message) => message.toolStatus === 'failed').length
   const summary = [
     ...SUMMARY_ORDER.flatMap((kind) =>
       counts.get(kind) ? [t(`agent.activitySummary.${kind}`, { count: counts.get(kind) })] : [],
@@ -116,17 +144,41 @@ export function AgentActivity({
           {active
             ? waiting
               ? t('agent.waitingForYou')
-              : current
-                ? headline(current)
-                : t('agent.activityWorking')
-            : summary || t('agent.activityDetails')}
+              : thinking
+                ? t('agent.thinking')
+                : current
+                  ? headline(current)
+                  : t('agent.activityWorking')
+            : summary
+              ? worked
+              : steps.length
+                ? t('agent.activityDetails')
+                : worked}
         </span>
+        {!active && summary && (
+          // The count can give way on a narrow panel; the time and the open trace carry the rest.
+          <span className="agent-activity-summary" title={summary}>
+            {summary}
+          </span>
+        )}
         <Icon name="chev" size={12} />
       </button>
       {/* Kept mounted while folded so command details stay in the transcript. */}
       <div className="agent-activity-trace" hidden={!open}>
         {groupSteps(messages).map((group) => {
           const message = group[0]
+          if (isThought(message)) {
+            const text = group.map((step) => step.thought!.text.trim()).join('\n\n')
+            return (
+              <details className="agent-tool agent-tool-thought" key={message.id}>
+                <summary>
+                  <span className="agent-tool-label">{t('agent.activityVerbs.think')}</span>
+                  <span className="agent-tool-target">{firstSentence(text)}</span>
+                </summary>
+                <p className="agent-thought-text">{text}</p>
+              </details>
+            )
+          }
           const approval = message.approval
           const { verb, object } = describe(message)
           const objects =

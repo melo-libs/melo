@@ -145,7 +145,7 @@ it('keeps a failed attempt in details without presenting it as the task result',
   expect(summary).not.toContain('Failed')
   expect(summary).not.toContain('completed')
   expect(html).toContain('agent.activityAttemptFailed')
-  expect(html).toContain('agent.activityKinds.read')
+  expect(html).toContain('agent.activityVerbs.read')
   expect(html).toContain('report.pdf')
   expect(html).toContain('data-current="true"')
   expect(render(false)).not.toContain('data-current')

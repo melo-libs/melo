@@ -702,11 +702,7 @@
 }
 details.agent-tool {
   display: block;
-  > summary:hover // English summaries are joined clauses ("searched once, ran 2 commands"); whichever comes first leads the sentence.
-.agent-activity-head > [role='status']::first-letter {
-    text-transform: uppercase;
-  }
-  .agent-tool-label {
+  > summary:hover .agent-tool-label {
     color: var(--ink-2);
   }
   pre {
@@ -721,6 +717,26 @@ details.agent-tool {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+}
+// English labels and summaries are joined lowercase clauses ("searched once, ran 2 commands"); whichever comes first leads.
+.agent-activity-head > [role='status']::first-letter,
+.agent-activity-head > .agent-activity-summary::first-letter {
+  text-transform: uppercase;
+}
+// The dot belongs to the label so the summary's first letter is a real letter.
+.agent-activity-head > [role='status']:has(+ .agent-activity-summary)::after {
+  content: '·';
+  margin-left: 8px;
+  color: var(--ink-3);
+  font-weight: 400;
+}
+// The time stays whole; the counts beside it give way on a narrow panel.
+.agent-activity-head > [role='status']:has(+ .agent-activity-summary) {
+  flex-shrink: 0;
+}
+.agent-activity-head > .agent-activity-summary {
+  color: var(--ink-3);
+  font-weight: 400;
 }
 .agent-tool-label {
   flex-shrink: 0;

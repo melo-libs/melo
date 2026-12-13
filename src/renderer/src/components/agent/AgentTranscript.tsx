@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import type { AgentHistoryMessage } from '@shared/types/agent'
 import { AgentMessage } from './AgentMessage'
 import { AgentActivity } from './AgentActivity'
-import { AgentThought } from './AgentThought'
 import { AgentChanges, AgentPlan } from './AgentChanges'
 import { AgentDateDivider } from './AgentDateDivider'
 import { AgentPermission } from './AgentPermission'
@@ -101,6 +100,11 @@ export function AgentTranscript({
               agentTool(message.content)?.readOnly === false
             ),
         )
+        // Reasoning and tool steps are one process, told in the order they happened.
+        const process = group.filter(
+          (message) =>
+            activity.includes(message) || (message.role === 'assistant' && message.thought),
+        )
         return (
           <Fragment key={first.id}>
             {imported.length > 0 &&
@@ -123,24 +127,23 @@ export function AgentTranscript({
               )}
             {group
               .map((message) => {
-                if (message.id === activity[0]?.id)
-                  return (
-                    <AgentActivity
-                      key={message.id}
-                      messages={activity}
-                      active={
-                        running &&
-                        group === groups.at(-1) &&
-                        first.conversationId === activeConversation
-                      }
-                      waiting={group.some(
-                        (item) =>
-                          item.approval?.status === 'pending' &&
-                          item.approval.id === activePermission,
-                      )}
-                    />
-                  )
-                if (activity.includes(message)) return null
+                const block = message.id === process[0]?.id && (
+                  <AgentActivity
+                    key={`process:${message.id}`}
+                    messages={process}
+                    active={
+                      running &&
+                      group === groups.at(-1) &&
+                      first.conversationId === activeConversation
+                    }
+                    waiting={group.some(
+                      (item) =>
+                        item.approval?.status === 'pending' &&
+                        item.approval.id === activePermission,
+                    )}
+                  />
+                )
+                if (activity.includes(message)) return block || null
                 if (message.change || message.filing) return null
                 if (message.receipt)
                   return (
@@ -198,11 +201,13 @@ export function AgentTranscript({
                   )
                 }
                 if (message.role === 'tool') return null
+                // Its reasoning already sits in the process block; only words still to show.
+                if (!message.content) return block || null
                 const live =
                   running &&
                   message.conversationId === activeConversation &&
                   message.id === messages.at(-1)?.id
-                return (
+                const reply = (
                   <ContextMenu.Root key={message.id}>
                     <ContextMenu.Trigger asChild>
                       <div
@@ -210,23 +215,15 @@ export function AgentTranscript({
                         data-message-id={message.id}
                         data-highlight={highlight === message.id || undefined}
                       >
-                        {message.thought && (
-                          <AgentThought
-                            thought={message.thought}
-                            active={live && !message.content}
-                          />
-                        )}
-                        {(message.content || !message.thought) && (
-                          <AgentMessage
-                            content={message.content}
-                            role={message.role}
-                            context={message.context}
-                            workspaceRoot={message.workspaceRoot}
-                            complete={!live}
-                            onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
-                            onOpenMessage={onOpenMessage}
-                          />
-                        )}
+                        <AgentMessage
+                          content={message.content}
+                          role={message.role}
+                          context={message.context}
+                          workspaceRoot={message.workspaceRoot}
+                          complete={!live}
+                          onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
+                          onOpenMessage={onOpenMessage}
+                        />
                       </div>
                     </ContextMenu.Trigger>
                     <ContextMenu.Portal>
@@ -241,6 +238,14 @@ export function AgentTranscript({
                       </ContextMenu.Content>
                     </ContextMenu.Portal>
                   </ContextMenu.Root>
+                )
+                return block ? (
+                  <Fragment key={message.id}>
+                    {block}
+                    {reply}
+                  </Fragment>
+                ) : (
+                  reply
                 )
               })
               .map(
