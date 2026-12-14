@@ -122,8 +122,10 @@ export function assembleContext(input: {
   let historyRemaining = historyBudget
   // A task can span several files. Keep a short chronological window and label
   // each source, rather than discarding the previous note when the user switches.
+  // Reasoning before a tool call leaves an assistant message with no words; it says
+  // nothing to the model and would take a slot from a real exchange.
   for (const message of input.history
-    .filter((message) => message.role !== 'tool')
+    .filter((message) => message.role !== 'tool' && (message.role === 'user' || message.content))
     .slice(-8)
     .reverse()) {
     const entry = [

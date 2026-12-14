@@ -130,6 +130,29 @@ it('keeps recent exchanges across notes with explicit source labels and historic
   expect(prompt).toContain('melo_search_history')
 })
 
+it('keeps reasoning-only assistant messages out of the recent window', () => {
+  // Thinking before each tool call leaves an assistant message with no words.
+  const thoughts = Array.from({ length: 8 }, (_, index) => ({
+    id: `t${index}`,
+    role: 'assistant' as const,
+    content: '',
+    thought: { text: 'Looking around', durationMs: 1 },
+    context: { activeFilePath: 'Inbox/a.pdf' },
+    createdAt: 10 + index,
+  }))
+  const prompt = assembleContext({
+    text: 'Do the same for the other file',
+    context: {},
+    history: [
+      { id: 'u', role: 'user', content: 'Rename a.pdf by its date', context: {}, createdAt: 1 },
+      ...thoughts,
+    ],
+    memory: { user: '', workspace: '' },
+  })
+  expect(prompt).toContain('Rename a.pdf by its date')
+  expect(prompt).not.toContain('Editor file at that earlier message: Inbox/a.pdf')
+})
+
 it('prioritizes the current request and selection within a total context budget', () => {
   const request = 'Q'.repeat(32000),
     selection = 'S'.repeat(24000)

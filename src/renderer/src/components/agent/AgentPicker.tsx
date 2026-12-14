@@ -188,7 +188,7 @@ export function AgentPicker({
     (effort.displayValue ?? effort.options.find((option) => option.value === effort.value)?.label)
   return (
     <>
-      <PickerMenu section={model} text={sectionText(model)} disabled={disabled}>
+      <PickerMenu section={model} text={sectionText(model)} disabled={disabled || !!model.disabled}>
         {!model.loading && model.options.length > 0 && model.notice && (
           <div className="sel-description" role="status">
             {model.notice}

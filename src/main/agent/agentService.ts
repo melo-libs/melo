@@ -409,7 +409,8 @@ export class AgentService {
       else
         last.thought = {
           text: (last.thought?.text ?? '') + event.text,
-          durationMs: Date.now() - last.createdAt,
+          // The wall clock can step back mid-turn; stored durations must stay valid.
+          durationMs: Math.max(0, Date.now() - last.createdAt),
         }
       live.dirtyMessages.add(last.id)
     } else {

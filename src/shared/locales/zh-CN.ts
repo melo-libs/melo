@@ -19,7 +19,6 @@ export const zhCN: LocaleDict = {
       remove: '移除排队的消息',
       add: '排队发送',
     },
-    movedTo: '移到 {{folder}}',
     movedPath: '{{from}} → {{to}}',
     reviewChange: '确认这项操作',
     operationDetails: '查看操作详情',

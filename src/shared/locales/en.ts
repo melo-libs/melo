@@ -24,7 +24,6 @@ export const en = {
       remove: 'Remove queued message',
       add: 'Send when done',
     },
-    movedTo: 'Moved to {{folder}}',
     movedPath: '{{from}} → {{to}}',
     reviewChange: 'Review this action',
     operationDetails: 'View operation details',
