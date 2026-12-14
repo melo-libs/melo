@@ -607,11 +607,16 @@
 // separates this turn from the next, so it costs no height and never covers text.
 .agent-turn-actions {
   position: absolute;
+  // It sits in the next turn's top spacing; without this the next turn covers it, and
+  // the pointer leaves this turn's hover on the way to the icon.
+  z-index: 1;
   top: calc(100% - 4px);
   left: -6px;
   display: flex;
   opacity: 0;
-  transition: opacity 120ms;
+  // Hiding waits a moment so a pointer cutting across the gap on its way to the icon
+  // does not make it vanish before it arrives.
+  transition: opacity 120ms 300ms;
 }
 // The newest turn has no following gap of its own, so it makes room for its icon.
 .agent-turn:last-child:has(> .agent-turn-actions) {
@@ -625,6 +630,7 @@
 .agent-turn-actions:focus-within,
 .agent-turn:last-child > .agent-turn-actions {
   opacity: 1;
+  transition-delay: 0ms;
 }
 .agent-copy {
   width: 28px;
