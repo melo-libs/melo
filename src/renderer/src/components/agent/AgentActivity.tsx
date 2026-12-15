@@ -74,11 +74,14 @@ export function AgentActivity({
   messages,
   active,
   waiting = false,
+  stepsDone,
 }: {
   messages: AgentMessage[]
   active: boolean
   /** The run is paused on a confirmation card below the trace. */
   waiting?: boolean
+  /** Plan steps all finished in this turn; the summary says so instead of a row of its own. */
+  stepsDone?: number
 }) {
   const { t } = useTranslation()
   // Follows the run: open while the agent works, folds to one summary line when it finishes.
@@ -131,6 +134,7 @@ export function AgentActivity({
       counts.set(summaryKind(message), (counts.get(summaryKind(message)) ?? 0) + 1)
   const failed = steps.filter((message) => message.toolStatus === 'failed').length
   const summary = [
+    ...(stepsDone ? [t('agent.activitySummary.steps', { count: stepsDone })] : []),
     ...SUMMARY_ORDER.flatMap((kind) =>
       counts.get(kind) ? [t(`agent.activitySummary.${kind}`, { count: counts.get(kind) })] : [],
     ),

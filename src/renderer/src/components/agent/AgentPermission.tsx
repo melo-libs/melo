@@ -3,6 +3,7 @@ import {
   operationLocation,
   type AgentNativeAccess,
 } from '@shared/agentCapabilities'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentApproval as Permission } from '@shared/types/agent'
 import { Icon } from '../Icon'
@@ -93,6 +94,8 @@ export function AgentPermission({
   onRespond(allow: boolean, conversation?: boolean): void
 }) {
   const { t } = useTranslation()
+  // Applies with the allow button, so declining never turns it on.
+  const [allowRun, setAllowRun] = useState(false)
   const smartLabel = (value: string) => t(`smartVals.${value}`, { defaultValue: value })
   const { operation } = permission
   const metadata = AGENT_OPERATIONS[operation.kind]
@@ -200,7 +203,11 @@ export function AgentPermission({
             <Button className="agent-secondary" disabled={busy} onClick={() => onRespond(false)}>
               {t('agent.decline')}
             </Button>
-            <Button className="agent-primary" disabled={busy} onClick={() => onRespond(true)}>
+            <Button
+              className="agent-primary"
+              disabled={busy}
+              onClick={() => onRespond(true, (metadata.allowRun && allowRun) || undefined)}
+            >
               {metadata.approve
                 ? t(`agent.approve.${metadata.approve}`)
                 : t(
@@ -210,13 +217,15 @@ export function AgentPermission({
                   )}
             </Button>
             {metadata.allowRun && (
-              <button
-                className="agent-quiet agent-allow-conversation"
-                disabled={busy}
-                onClick={() => onRespond(true, true)}
-              >
+              <label className="agent-allow-conversation">
+                <input
+                  type="checkbox"
+                  checked={allowRun}
+                  disabled={busy}
+                  onChange={(event) => setAllowRun(event.target.checked)}
+                />
                 {t('agent.allowConversation')}
-              </button>
+              </label>
             )}
           </div>
         ) : (

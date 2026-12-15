@@ -774,3 +774,71 @@ it('describes steps by what they acted on and merges back-to-back browsing', () 
   expect(html).toContain('agent.workspaceRoot')
   expect(html).toContain('Projects/融资')
 })
+
+const transcript = (messages: AgentHistoryMessage[]) =>
+  renderToStaticMarkup(
+    createElement(AgentTranscript, {
+      messages,
+      running: false,
+      busy: false,
+      activeWorkspace: '/notes',
+      highlight: null,
+      onOpenFile: () => {},
+      onOpenMessage: () => {},
+      onRespond: () => {},
+      onUndo: () => {},
+      onUndoFiling: () => {},
+      onDelete: () => {},
+    }),
+  )
+const base = { conversationId: 'c', workspaceRoot: '/notes', createdAt: 1 }
+
+it('folds a finished plan into the process summary instead of a row of its own', () => {
+  const plan = [
+    { content: 'Read notes', status: 'completed' as const },
+    { content: 'File them', status: 'completed' as const },
+  ]
+  const ask = { ...base, id: 'ask', sequence: 1, role: 'user' as const, content: 'File my notes' }
+  const done = { ...base, id: 'plan', sequence: 2, role: 'tool' as const, content: '', plan }
+  const read = {
+    ...base,
+    id: 'read',
+    sequence: 3,
+    role: 'tool' as const,
+    content: 'melo_read_document',
+    toolStatus: 'completed' as const,
+    toolActivity: { kind: 'read' as const, target: 'Inbox/a.md' },
+  }
+  const withProcess = transcript([ask, done, read])
+  expect(withProcess).toContain('agent.activitySummary.steps')
+  expect(withProcess).not.toContain('agent-plan-complete')
+  // Without a process block there is nowhere else to say it.
+  expect(transcript([ask, done])).toContain('agent-plan-complete')
+})
+
+it('notes where sent attachments were saved under them, without a separate receipt row', () => {
+  const ask = {
+    ...base,
+    id: 'ask',
+    sequence: 1,
+    role: 'user' as const,
+    content: 'File this',
+    context: { attachments: [{ id: 'a', name: 'budget.xlsx', size: 10 }] },
+  }
+  const receipt = {
+    ...base,
+    id: 'receipt',
+    sequence: 2,
+    role: 'tool' as const,
+    content: '',
+    receipt: {
+      files: [
+        { id: 'a', name: 'budget.xlsx', path: 'Inbox/budget.xlsx', status: 'stored' as const },
+      ],
+    },
+  }
+  const html = transcript([ask, receipt] as AgentHistoryMessage[])
+  expect(html).toContain('agent-attachments-receipt')
+  expect(html).toContain('agent.receipt.saved')
+  expect(html).not.toContain('class="agent-receipt"')
+})

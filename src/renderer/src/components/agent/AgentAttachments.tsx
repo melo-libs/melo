@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentAttachment } from '@shared/types/agent'
+import type { AttachmentReceipt } from '@shared/agentAttachments'
 import { Button } from '../ui/Button'
 import { Icon } from '../Icon'
 import { formatSize } from '../../lib/format'
@@ -13,15 +15,21 @@ export function AgentAttachments({
   onRemove,
   onOpen,
   workspaceRoot,
+  receipt,
 }: {
   files: AgentAttachment[]
   disabled?: boolean
   onRemove?(id: string): void
   onOpen?(id: string): void
   workspaceRoot?: string
+  /** Where the sent files were saved; one quiet line under them. */
+  receipt?: AttachmentReceipt
 }) {
   const { t } = useTranslation()
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
   if (!files.length) return null
+  const stored = receipt?.files.filter((file) => file.status === 'stored').length ?? 0
+  const incomplete = (receipt?.files.length ?? 0) - stored
   return (
     <div
       className="agent-attachments"
@@ -29,10 +37,15 @@ export function AgentAttachments({
       aria-label={t('agent.attachments')}
     >
       {files.map((file) => {
-        if (onOpen && filePreview(file.name).kind === 'image')
+        if (onOpen && filePreview(file.name).kind === 'image' && !broken.has(file.id))
           return (
             <div key={file.id} className="agent-sent-image">
-              <AgentImage attachmentId={file.id} alt={file.name} workspaceRoot={workspaceRoot} />
+              <AgentImage
+                attachmentId={file.id}
+                alt={file.name}
+                workspaceRoot={workspaceRoot}
+                onUnavailable={() => setBroken((ids) => new Set(ids).add(file.id))}
+              />
               <Button
                 size="small"
                 className="agent-image-file"
@@ -46,12 +59,17 @@ export function AgentAttachments({
               </Button>
             </div>
           )
+        // An image that cannot be shown is listed like any other file, its name said once.
         const label = (
           <>
             <AgentAttachmentVisual file={file} workspaceRoot={workspaceRoot} />
             <span className="agent-attachment-meta">
               <strong title={file.name}>{file.name}</strong>
-              <small>{formatSize(file.size)}</small>
+              <small>
+                {broken.has(file.id)
+                  ? `${formatSize(file.size)} · ${t('agent.noPreview')}`
+                  : formatSize(file.size)}
+              </small>
             </span>
           </>
         )
@@ -77,6 +95,16 @@ export function AgentAttachments({
           </div>
         )
       })}
+      {receipt && (
+        <p className="agent-attachments-receipt" role="status">
+          {receipt.files.some((file) => file.status === 'pending')
+            ? t('agent.receipt.receiving', { count: stored, total: receipt.files.length })
+            : [
+                t('agent.receipt.saved'),
+                ...(incomplete ? [t('agent.receipt.incomplete', { count: incomplete })] : []),
+              ].join(' · ')}
+        </p>
+      )}
     </div>
   )
 }

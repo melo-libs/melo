@@ -106,6 +106,19 @@ export function AgentTranscript({
           (message) =>
             activity.includes(message) || (message.role === 'assistant' && message.thought),
         )
+        const finishedPlan = group.findLast((message) => message.plan)?.plan
+        const stepsDone =
+          process.length &&
+          finishedPlan?.length &&
+          finishedPlan.every((entry) => entry.status === 'completed')
+            ? finishedPlan.length
+            : undefined
+        // Sent attachments carry their own saved note; the separate receipt row is only for older records.
+        const receipt = group.find((message) => message.receipt)?.receipt
+        const attachedReceipt =
+          receipt && first.role === 'user' && first.context?.attachments?.length
+            ? receipt
+            : undefined
         const live =
           running && group === groups.at(-1) && first.conversationId === activeConversation
         const reply = group
@@ -139,6 +152,7 @@ export function AgentTranscript({
                     key={`process:${message.id}`}
                     messages={process}
                     active={live}
+                    stepsDone={stepsDone}
                     waiting={group.some(
                       (item) =>
                         item.approval?.status === 'pending' &&
@@ -148,6 +162,7 @@ export function AgentTranscript({
                 )
                 if (activity.includes(message)) return block || null
                 if (message.change || message.filing) return null
+                if (message.receipt && attachedReceipt) return null
                 if (message.receipt)
                   return (
                     <AgentReceipt
@@ -190,6 +205,8 @@ export function AgentTranscript({
                   const complete =
                     message.plan.length > 0 &&
                     message.plan.every((entry) => entry.status === 'completed')
+                  // With a process block the finished count lives in its summary line.
+                  if (complete && stepsDone) return null
                   return complete ? (
                     <p key={message.id} className="agent-plan-complete">
                       <span>✓</span>
@@ -218,6 +235,7 @@ export function AgentTranscript({
                           content={message.content}
                           role={message.role}
                           context={message.context}
+                          receipt={message === first ? attachedReceipt : undefined}
                           workspaceRoot={message.workspaceRoot}
                           onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
                           onOpenMessage={onOpenMessage}

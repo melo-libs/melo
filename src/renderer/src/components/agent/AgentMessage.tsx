@@ -7,6 +7,7 @@ import { AgentQuote } from './AgentQuote'
 import { AgentAttachments } from './AgentAttachments'
 import { agentFilePath } from './agentFiles'
 import { agentMarkdown, userMarkdown } from './agentMarkdown'
+import type { AttachmentReceipt } from '@shared/agentAttachments'
 import { AgentImage } from './AgentImage'
 
 function renderNode(
@@ -170,6 +171,7 @@ export const AgentMessage = memo(function AgentMessage({
   onOpenFile,
   onOpenMessage,
   workspaceRoot,
+  receipt,
 }: {
   content: string
   role: 'assistant' | 'user'
@@ -177,6 +179,7 @@ export const AgentMessage = memo(function AgentMessage({
   onOpenFile?(path: string): void
   onOpenMessage?(id: string): void
   workspaceRoot?: string
+  receipt?: AttachmentReceipt
 }) {
   const document = useMemo(
     () => (role === 'assistant' ? agentMarkdown : userMarkdown).parse(content),
@@ -195,6 +198,7 @@ export const AgentMessage = memo(function AgentMessage({
         <AgentAttachments
           files={context.attachments}
           workspaceRoot={workspaceRoot}
+          receipt={receipt}
           onOpen={onOpenFile ? (id) => onOpenFile(`melo-attachment:${id}`) : undefined}
         />
       )}
