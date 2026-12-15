@@ -842,3 +842,21 @@ it('notes where sent attachments were saved under them, without a separate recei
   expect(html).toContain('agent.receipt.saved')
   expect(html).not.toContain('class="agent-receipt"')
 })
+
+it('opens the answer with the process line instead of splitting the reply around it', () => {
+  const ask = { ...base, id: 'ask', sequence: 1, role: 'user' as const, content: 'Move it' }
+  const intro = { ...base, id: 'intro', sequence: 2, role: 'assistant' as const, content: 'INTRO' }
+  const step = {
+    ...base,
+    id: 'step',
+    sequence: 3,
+    role: 'tool' as const,
+    content: 'melo_list_files',
+    toolStatus: 'completed' as const,
+    toolActivity: { kind: 'read' as const, target: 'Projects' },
+  }
+  const done = { ...base, id: 'done', sequence: 4, role: 'assistant' as const, content: 'DONE' }
+  const html = transcript([ask, intro, step, done])
+  expect(html.indexOf('agent-activity-head')).toBeLessThan(html.indexOf('INTRO'))
+  expect(html.indexOf('INTRO')).toBeLessThan(html.indexOf('DONE'))
+})

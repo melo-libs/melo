@@ -603,34 +603,39 @@
   flex-direction: column;
   min-width: 0;
 }
-// A lone copy icon does not earn a line of its own: it sits in the space that already
-// separates this turn from the next, so it costs no height and never covers text.
-.agent-turn-actions {
-  position: absolute;
-  // It sits in the next turn's top spacing; without this the next turn covers it, and
-  // the pointer leaves this turn's hover on the way to the icon.
-  z-index: 1;
-  top: calc(100% - 4px);
-  left: -6px;
-  display: flex;
-  opacity: 0;
-  // Hiding waits a moment so a pointer cutting across the gap on its way to the icon
-  // does not make it vanish before it arrives.
-  transition: opacity 120ms 300ms;
+// The space between turns belongs to the turn above it, so the copy icon sitting there is
+// inside that turn: it shows while the pointer is on the turn and goes the moment it leaves.
+.agent-turn {
+  padding-bottom: 28px;
+}
+.agent-turn:has(+ .agent-turn > .agent-date-divider:first-child) {
+  padding-bottom: 24px;
+}
+.agent-turn:last-child {
+  padding-bottom: 0;
 }
 // The newest turn has no following gap of its own, so it makes room for its icon.
 .agent-turn:last-child:has(> .agent-turn-actions) {
   padding-bottom: 24px;
-  > .agent-turn-actions {
-    top: auto;
-    bottom: -2px;
-  }
+}
+.agent-turn + .agent-turn > .agent-message-anchor:first-child:has(.agent-user),
+.agent-turn + .agent-turn > .agent-date-divider:first-child {
+  margin-top: 0;
+}
+.agent-turn-actions {
+  position: absolute;
+  bottom: -2px;
+  left: -6px;
+  display: flex;
+  opacity: 0;
+  transition: opacity 100ms;
+}
+.agent-turn:not(:last-child) > .agent-turn-actions {
+  bottom: 0;
 }
 .agent-turn:hover > .agent-turn-actions,
-.agent-turn-actions:focus-within,
-.agent-turn:last-child > .agent-turn-actions {
+.agent-turn-actions:focus-within {
   opacity: 1;
-  transition-delay: 0ms;
 }
 .agent-copy {
   width: 28px;
@@ -647,15 +652,15 @@
 .agent-activity-head {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   max-width: 100%;
   margin-left: -6px;
   padding: 4px 6px;
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--ink-2);
-  font: 500 13px/18px var(--font-sans);
+  color: var(--ink-3);
+  font: 400 12.5px/18px var(--font-sans);
   cursor: pointer;
   transition: background 100ms var(--ease);
   &:hover {
@@ -681,9 +686,6 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-}
-.agent-activity[data-active] .agent-activity-head > svg:first-child {
-  color: var(--ink-2);
 }
 .agent-shimmer {
   background: linear-gradient(90deg, var(--ink-3) 35%, var(--ink) 50%, var(--ink-3) 65%) 0 0 / 200%
@@ -777,24 +779,8 @@ details.agent-tool {
   }
 }
 // English labels and summaries are joined lowercase clauses ("searched once, ran 2 commands"); whichever comes first leads.
-.agent-activity-head > [role='status']::first-letter,
-.agent-activity-head > .agent-activity-summary::first-letter {
+.agent-activity-head > [role='status']::first-letter {
   text-transform: uppercase;
-}
-// The dot belongs to the label so the summary's first letter is a real letter.
-.agent-activity-head > [role='status']:has(+ .agent-activity-summary)::after {
-  content: '·';
-  margin-left: 8px;
-  color: var(--ink-3);
-  font-weight: 400;
-}
-// The time stays whole; the counts beside it give way on a narrow panel.
-.agent-activity-head > [role='status']:has(+ .agent-activity-summary) {
-  flex-shrink: 0;
-}
-.agent-activity-head > .agent-activity-summary {
-  color: var(--ink-3);
-  font-weight: 400;
 }
 .agent-tool-label {
   flex-shrink: 0;

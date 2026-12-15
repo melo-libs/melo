@@ -133,17 +133,28 @@ export function AgentActivity({
     if (!message.approval && message.toolStatus !== 'failed' && message.toolStatus !== 'cancelled')
       counts.set(summaryKind(message), (counts.get(summaryKind(message)) ?? 0) + 1)
   const failed = steps.filter((message) => message.toolStatus === 'failed').length
-  const summary = [
-    ...(stepsDone ? [t('agent.activitySummary.steps', { count: stepsDone })] : []),
+  const counted = [
     ...SUMMARY_ORDER.flatMap((kind) =>
       counts.get(kind) ? [t(`agent.activitySummary.${kind}`, { count: counts.get(kind) })] : [],
     ),
     ...(failed ? [t('agent.activitySummary.failed', { count: failed })] : []),
-  ].join(t('agent.activitySummary.separator'))
+  ]
+  const separator = t('agent.activitySummary.separator')
+  // Folded, the line keeps to the time plus what the user must know: steps finished, steps
+  // failed. What was browsed or run is in the trace and the tooltip.
+  const folded = [
+    counted.length ? worked : steps.length ? t('agent.activityDetails') : worked,
+    ...(stepsDone ? [t('agent.activitySummary.steps', { count: stepsDone })] : []),
+    ...(failed ? [t('agent.activitySummary.failed', { count: failed })] : []),
+  ].join(separator)
   return (
     <div className="agent-activity" data-active={active || undefined}>
-      <button className="agent-activity-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="sparkle" size={14} />
+      <button
+        className="agent-activity-head"
+        aria-expanded={open}
+        title={active ? undefined : counted.join(separator) || undefined}
+        onClick={() => setOpen(!open)}
+      >
         <span role="status" className={active && !waiting ? 'agent-shimmer' : undefined}>
           {active
             ? waiting
@@ -153,18 +164,8 @@ export function AgentActivity({
                 : current
                   ? headline(current)
                   : t('agent.activityWorking')
-            : summary
-              ? worked
-              : steps.length
-                ? t('agent.activityDetails')
-                : worked}
+            : folded}
         </span>
-        {!active && summary && (
-          // The count can give way on a narrow panel; the time and the open trace carry the rest.
-          <span className="agent-activity-summary" title={summary}>
-            {summary}
-          </span>
-        )}
         <Icon name="chev" size={12} />
       </button>
       {/* Kept mounted while folded so command details stay in the transcript. */}

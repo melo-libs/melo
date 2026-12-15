@@ -106,6 +106,13 @@ export function AgentTranscript({
           (message) =>
             activity.includes(message) || (message.role === 'assistant' && message.thought),
         )
+        // The process line opens the answer, so the reply reads as one piece below it.
+        const processAt = process.length
+          ? group.find(
+              (message) =>
+                process.includes(message) || (message.role === 'assistant' && message.content),
+            )?.id
+          : undefined
         const finishedPlan = group.findLast((message) => message.plan)?.plan
         const stepsDone =
           process.length &&
@@ -147,7 +154,7 @@ export function AgentTranscript({
               )}
             {group
               .map((message) => {
-                const block = message.id === process[0]?.id && (
+                const block = message.id === processAt && (
                   <AgentActivity
                     key={`process:${message.id}`}
                     messages={process}
