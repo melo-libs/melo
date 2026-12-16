@@ -56,6 +56,7 @@ it.each([
       apiKey: () => undefined,
       tools: async () => ({
         config: { type: 'http', name: 'fixture', url: 'http://127.0.0.1:1234', headers: [] },
+        busy: false,
         close: async () => {},
       }),
     })
@@ -200,6 +201,7 @@ it('reuses the prepared adapter while giving each turn fresh tools, callbacks an
           url: `http://127.0.0.1:${1234 + toolClosures.length}`,
           headers: [],
         },
+        busy: false,
         close,
       }
     },
@@ -407,6 +409,7 @@ it('uses the conversation API model for both warmup and the next session, scoped
     apiKey: () => 'fixture-key',
     tools: async () => ({
       config: { type: 'http', name: 'fixture', url: 'http://127.0.0.1:1234', headers: [] },
+      busy: false,
       close: async () => {},
     }),
   })

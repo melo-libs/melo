@@ -57,6 +57,7 @@ export function toolSubject(
 
 interface Tools {
   config: Extract<McpServer, { type: 'http' }>
+  readonly busy: boolean
   close(): Promise<void>
 }
 
@@ -272,6 +273,9 @@ export function createRuntimeFactory(options: {
             const response = await active.prompt([{ type: 'text', text }])
             introduced = true
             completed = response.stopReason !== 'cancelled'
+            // A Melo tool call outliving a stopped turn would land in the next one; close
+            // the session so the next turn starts clean, as every turn did before.
+            if (!completed && tools.busy) await close()
           } catch (error) {
             // Typed prompt failures also cover auth changes after initialization.
             throw failure(error, configuration, apiKey)

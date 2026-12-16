@@ -25,7 +25,7 @@ beforeEach(async () => {
   })
   factory = vi.fn(async (value) => {
     request = value
-    return { prompt, close: vi.fn(), closed: false }
+    return { prompt, close: vi.fn(async () => {}), closed: false }
   })
   service = new AgentService(store, memory, factory, () => {})
 })
@@ -1003,5 +1003,9 @@ describe('kept harness sessions', () => {
     expect(prompt.mock.calls[0][0]).toContain('Prefer short answers.')
     expect(prompt.mock.calls[1][0]).not.toContain('Prefer short answers.')
     expect(prompt.mock.calls[2][0]).toContain('Prefer English.')
+    await memory.write(root, 'user', '')
+    service.send(view.conversation.id, 'Forget it', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(4))
+    expect(prompt.mock.calls[3][0]).toContain('(empty: earlier memory was removed)')
   })
 })

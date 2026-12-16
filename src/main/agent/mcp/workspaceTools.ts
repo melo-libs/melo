@@ -371,6 +371,10 @@ export async function startWorkspaceTools(
       url: `http://${host}/mcp`,
       headers: [{ name: 'Authorization', value: `Bearer ${token}` }],
     } satisfies AcpMcpServer,
+    /** Tool calls still running, e.g. ones a stopped turn left behind. */
+    get busy() {
+      return active.size > 0
+    },
     close() {
       if (closing) return closing
       closed = true

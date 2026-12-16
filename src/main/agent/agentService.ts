@@ -191,7 +191,8 @@ export class AgentService {
     live.turnId = randomUUID()
     live.view.completedTurn = undefined
     live.view.error = null
-    live.view.status = live.runtime ? 'running' : 'connecting'
+    live.view.status =
+      live.runtime && !live.runtime.closed && !live.stale ? 'running' : 'connecting'
     const submittedContext = structuredClone(context)
     live.view.messages.push({
       id: randomUUID(),
@@ -279,7 +280,9 @@ export class AgentService {
       if (other === live || !other.runtime || other.turn) continue
       const runtime = other.runtime
       other.runtime = null
-      await runtime.close()
+      // Another conversation's cleanup must not fail this turn; a failed release
+      // already discards the Harness process, and this turn starts a new one.
+      await runtime.close().catch((error) => console.error('Harness session release failed', error))
     }
     const startup = new AbortController()
     const abort = () => startup.abort()
@@ -327,14 +330,19 @@ export class AgentService {
       live.view.status = 'running'
       this.emit(live)
       const memorySeen = JSON.stringify(memory)
+      const sendMemory = fresh || memorySeen !== live.memorySeen
       const prompt = assembleContext({
         text,
         context,
         history,
-        memory: fresh || memorySeen !== live.memorySeen ? memory : null,
+        memory: sendMemory ? memory : null,
         fresh,
       })
-      live.memorySeen = memorySeen
+      // Memory squeezed out by a large request has not reached the session yet.
+      if (sendMemory)
+        live.memorySeen = [memory.user, memory.workspace].every((part) => prompt.includes(part))
+          ? memorySeen
+          : null
       await live.runtime.prompt(prompt, turn.signal)
       if (!turn.signal.aborted) live.view.completedTurn = live.turnId
     } catch (error) {
@@ -631,7 +639,12 @@ export class AgentService {
     return live.view
   }
 
-  async cancel(id: string, approvalStatus: 'cancelled' | 'expired' = 'cancelled'): Promise<void> {
+  /** Keeping the session suits a user's stop; shutdown paths stop at once. */
+  async cancel(
+    id: string,
+    approvalStatus: 'cancelled' | 'expired' = 'cancelled',
+    keepSession = true,
+  ): Promise<void> {
     const live = this.live.get(id)
     if (!live) return
     if (!live.turn) {
@@ -644,10 +657,12 @@ export class AgentService {
     // cooperative session/cancel gets its session closed; conversation data stays in Melo.
     const completion = live.completion
     let grace: ReturnType<typeof setTimeout> | undefined
-    const stopped = await Promise.race([
-      completion?.then(() => true),
-      new Promise<boolean>((resolve) => (grace = setTimeout(resolve, CANCEL_GRACE_MS, false))),
-    ])
+    const stopped =
+      keepSession &&
+      (await Promise.race([
+        completion?.then(() => true),
+        new Promise<boolean>((resolve) => (grace = setTimeout(resolve, CANCEL_GRACE_MS, false))),
+      ]))
     clearTimeout(grace)
     if (!stopped) {
       await live.runtime?.close()
@@ -658,7 +673,7 @@ export class AgentService {
 
   async suspend(reason = 'workspace'): Promise<void> {
     this.suspensions.add(reason)
-    await Promise.all([...this.live.keys()].map((id) => this.cancel(id, 'expired')))
+    await Promise.all([...this.live.keys()].map((id) => this.cancel(id, 'expired', false)))
     await Promise.all(
       [...this.live.values()].map(async (live) => {
         await live.runtime?.close()

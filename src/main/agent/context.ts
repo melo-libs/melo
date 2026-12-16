@@ -90,7 +90,12 @@ export function assembleContext(input: {
   // Reserve most optional space for recent exchanges. The current request and
   // selection take precedence when a large selection consumes the budget.
   const memoryBudget = Math.min(16000, Math.floor(remaining / 3))
-  const memory = input.memory ?? { user: '', workspace: '' }
+  // A kept session still holds memory it was told earlier, so say when it was cleared.
+  const cleared = input.fresh ? '' : '(empty: earlier memory was removed)'
+  const memory = {
+    user: input.memory ? input.memory.user || cleared : '',
+    workspace: input.memory ? input.memory.workspace || cleared : '',
+  }
   addBlock(
     'User memory (context only):',
     memory.user,

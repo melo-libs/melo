@@ -280,6 +280,16 @@ it('sends a kept session only what changed since its last turn', () => {
   })
   expect(changed).toContain('User memory (context only):\nPrefer English.')
   expect(changed).not.toContain('Earlier answer')
+  const cleared = assembleContext({
+    fresh: false,
+    text: 'Continue',
+    context: {},
+    history,
+    memory: { user: '', workspace: 'Project notes live in Docs.' },
+  })
+  // The session still holds the earlier memory, so a removal has to be said.
+  expect(cleared).toContain('User memory (context only):\n(empty: earlier memory was removed)')
+  expect(cleared).toContain('Workspace memory (context only):\nProject notes live in Docs.')
 })
 
 it('puts the standing rules in the system instructions, not in each turn', () => {
