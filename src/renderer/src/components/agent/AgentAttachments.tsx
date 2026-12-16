@@ -22,14 +22,22 @@ export function AgentAttachments({
   onRemove?(id: string): void
   onOpen?(id: string): void
   workspaceRoot?: string
-  /** Where the sent files were saved; one quiet line under them. */
+  /** Where the sent files were saved; told in each file's own size line. */
   receipt?: AttachmentReceipt
 }) {
   const { t } = useTranslation()
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set())
   if (!files.length) return null
-  const stored = receipt?.files.filter((file) => file.status === 'stored').length ?? 0
-  const incomplete = (receipt?.files.length ?? 0) - stored
+  const details = (file: AgentAttachment) => {
+    const status = receipt?.files.find((entry) => entry.id === file.id)?.status
+    return [
+      formatSize(file.size),
+      ...(broken.has(file.id) ? [t('agent.noPreview')] : []),
+      ...(status
+        ? [status === 'stored' ? t('agent.receipt.saved') : t(`agent.receipt.status.${status}`)]
+        : []),
+    ].join(' · ')
+  }
   return (
     <div
       className="agent-attachments"
@@ -54,7 +62,7 @@ export function AgentAttachments({
               >
                 <span className="agent-attachment-meta">
                   <strong title={file.name}>{file.name}</strong>
-                  <small>{formatSize(file.size)}</small>
+                  <small>{details(file)}</small>
                 </span>
               </Button>
             </div>
@@ -65,11 +73,7 @@ export function AgentAttachments({
             <AgentAttachmentVisual file={file} workspaceRoot={workspaceRoot} />
             <span className="agent-attachment-meta">
               <strong title={file.name}>{file.name}</strong>
-              <small>
-                {broken.has(file.id)
-                  ? `${formatSize(file.size)} · ${t('agent.noPreview')}`
-                  : formatSize(file.size)}
-              </small>
+              <small>{details(file)}</small>
             </span>
           </>
         )
@@ -95,16 +99,6 @@ export function AgentAttachments({
           </div>
         )
       })}
-      {receipt && (
-        <p className="agent-attachments-receipt" role="status">
-          {receipt.files.some((file) => file.status === 'pending')
-            ? t('agent.receipt.receiving', { count: stored, total: receipt.files.length })
-            : [
-                t('agent.receipt.saved'),
-                ...(incomplete ? [t('agent.receipt.incomplete', { count: incomplete })] : []),
-              ].join(' · ')}
-        </p>
-      )}
     </div>
   )
 }

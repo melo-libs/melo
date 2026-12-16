@@ -816,7 +816,7 @@ it('folds a finished plan into the process summary instead of a row of its own',
   expect(transcript([ask, done])).toContain('agent-plan-complete')
 })
 
-it('notes where sent attachments were saved under them, without a separate receipt row', () => {
+it('notes where each sent attachment was saved in its size line, without a separate receipt row', () => {
   const ask = {
     ...base,
     id: 'ask',
@@ -838,8 +838,8 @@ it('notes where sent attachments were saved under them, without a separate recei
     },
   }
   const html = transcript([ask, receipt] as AgentHistoryMessage[])
-  expect(html).toContain('agent-attachments-receipt')
-  expect(html).toContain('agent.receipt.saved')
+  expect(html).toMatch(/<small>[^<]*agent\.receipt\.saved<\/small>/)
+  expect(html).not.toContain('agent-attachments-receipt')
   expect(html).not.toContain('class="agent-receipt"')
 })
 

@@ -69,6 +69,8 @@
   --selection: oklch(0.8 0.075 262 / 0.42);
   /* Highlighter lemon — v1.0.0's hue (#ffff00) with the glare taken out. */
   --hl-mark: oklch(0.94 0.16 105 / 0.5);
+  /* Agent replies: a highlight among body text, softer than the editor's marker. */
+  --hl-mark-soft: oklch(0.95 0.12 100 / 0.55);
   /* Find & replace — browser-native palette: yellow matches, orange
      current, ink text on both. */
   --find-match: oklch(0.92 0.18 105);
@@ -168,6 +170,7 @@
   --status-warning: #f0b548;
   --danger: oklch(0.72 0.18 25);
   --hl-mark: oklch(0.65 0.13 100 / 0.4);
+  --hl-mark-soft: oklch(0.65 0.13 100 / 0.28);
   --find-match: oklch(0.55 0.12 105);
   --find-active: oklch(0.62 0.15 55);
   --code-bg: oklch(0.25 0.006 250);

@@ -427,24 +427,19 @@
 }
 .agent-markdown {
   mark {
-    padding: 1px 4px;
-    background: var(--hl-mark);
+    padding: 1px 2px;
+    background: var(--hl-mark-soft);
     color: inherit;
-    font-weight: 600;
+    font-weight: 500;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
     // The highlight is the one surface here; anything inside it reads as part of the sentence.
-    code {
-      padding: 0;
-      background: none;
-      font-size: 0.9em;
+    strong {
       font-weight: 500;
     }
-    a,
-    .agent-inline-file {
-      color: inherit;
-      text-decoration-color: color-mix(in oklch, currentColor 45%, transparent);
-    }
+  }
+  strong {
+    font-weight: 600;
   }
   > :first-child {
     margin-top: 0;
@@ -469,19 +464,17 @@
     margin: 2px 0;
   }
   a {
-    color: inherit;
-    text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
+    color: var(--link);
+    text-decoration: none;
     text-underline-offset: 3px;
     &:hover {
-      color: var(--link);
-      text-decoration-color: currentColor;
+      text-decoration: underline;
     }
   }
+  // Inline code in a sentence is usually a name (a folder, a key); a mono chip pulled it out of the line.
   code {
-    font: 12px var(--font-mono);
-    padding: 2px 4px;
-    border-radius: var(--r-sm);
-    background: var(--paper-2);
+    font: inherit;
+    font-weight: 500;
   }
   pre {
     overflow: auto;
@@ -491,8 +484,7 @@
     line-height: 20px;
   }
   pre code {
-    padding: 0;
-    background: transparent;
+    font: 12px var(--font-mono);
     white-space: pre;
   }
   blockquote {
@@ -575,22 +567,20 @@
 .agent-image-loading {
   min-height: 80px;
 }
-// A file name is part of the sentence; it only takes the link color when pointed at.
+// File names read as links, same as URLs.
 .agent-inline-file {
   display: inline;
   padding: 0;
   border: 0;
   background: transparent;
-  color: inherit;
+  color: var(--link);
   font: inherit;
   text-align: inherit;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklch, currentColor 35%, transparent);
+  text-decoration: none;
   text-underline-offset: 3px;
   cursor: pointer;
   &:hover {
-    color: var(--link);
-    text-decoration-color: currentColor;
+    text-decoration: underline;
   }
 }
 .agent-assistant {
@@ -645,7 +635,7 @@
 // Tool activity follows Beautiful UI's Thinking trace: one quiet header line, a hairline trace while open.
 .agent-activity {
   margin: 0 0 12px;
-  font-size: 12.5px;
+  font-size: 12px;
   line-height: 18px;
   color: var(--ink-3);
 }
@@ -655,12 +645,12 @@
   gap: 4px;
   max-width: 100%;
   margin-left: -6px;
-  padding: 4px 6px;
+  padding: 2px 6px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--ink-3);
-  font: 400 12.5px/18px var(--font-sans);
+  font: 400 12px/18px var(--font-sans);
   cursor: pointer;
   transition: background 100ms var(--ease);
   &:hover {
@@ -707,9 +697,8 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   margin: 2px 0 0 6px;
-  padding: 2px 0 2px 16px;
+  padding: 2px 0 2px 14px;
   animation: agent-fade-up 300ms cubic-bezier(0.23, 1, 0.32, 1) both;
   &[hidden] {
     display: none;
@@ -727,13 +716,12 @@
 .agent-thought-text {
   max-height: 320px;
   margin: 0;
-  padding: 4px 6px;
+  padding: 2px 0 4px;
   overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--ink-3);
-  font-size: 12.5px;
-  line-height: 20px;
+  line-height: 18px;
 }
 @keyframes agent-fade-up {
   from {
@@ -744,14 +732,14 @@
 .agent-tool {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
-  padding: 4px 6px;
+  padding: 3px 6px;
   border-radius: 6px;
   > summary {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
     list-style: none;
     cursor: pointer;
@@ -762,6 +750,10 @@
 }
 details.agent-tool {
   display: block;
+  // An open thought shows its full text below; the first-sentence preview would repeat it.
+  &.agent-tool-thought[open] > summary .agent-tool-target {
+    display: none;
+  }
   > summary:hover .agent-tool-label {
     color: var(--ink-2);
   }
@@ -793,12 +785,10 @@ details.agent-tool {
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--ink-3);
-  font-size: 12px;
 }
 .agent-tool-note {
   flex-shrink: 0;
   color: var(--ink-3);
-  font-size: 12px;
 }
 .agent-tool[data-status='failed'] .agent-tool-note {
   color: var(--status-warning);
@@ -1495,14 +1485,6 @@ details.agent-tool {
 }
 .agent-attachments[data-sent] {
   justify-content: flex-end;
-  .agent-attachments-receipt {
-    flex-basis: 100%;
-    margin: -2px 8px 0 0;
-    color: var(--ink-3);
-    font-size: 12px;
-    line-height: 16px;
-    text-align: right;
-  }
   max-height: none;
   overflow: visible;
   margin: 0 0 6px;
