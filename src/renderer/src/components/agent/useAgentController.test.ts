@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { Provider, atom } from 'jotai'
 import { parseHTML } from 'linkedom'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentCommandResult, AgentSetup, AgentView, AgentProvider } from '@shared/types/agent'
 import { appStore } from '../../store/appStore'
 import {
@@ -13,6 +13,7 @@ import {
   agentWindowAtom,
   agentNativeCatalogsAtom,
   agentIntakeAtom,
+  agentQueuedAtom,
 } from '../../store/agent'
 import { activeTabIdAtom } from '../../store/editor'
 import { useAgentController } from './useAgentController'
@@ -24,6 +25,7 @@ vi.mock('../../store/agent', () => ({
   agentSettingsErrorAtom: atom(''),
   agentViewAtom: atom<AgentView | null>(null),
   agentWindowAtom: atom({ open: false, collapsed: false, context: {}, anchor: null, draft: '' }),
+  agentQueuedAtom: atom({}),
   agentHistoryAtom: atom(null),
   agentIntakeAtom: atom(null),
   agentSetupAtom: atom<AgentSetup | null>(null),
@@ -34,6 +36,7 @@ afterEach(() => {
   appStore.set(agentConfigurationBusyAtom, false)
   appStore.set(activeTabIdAtom, null)
   appStore.set(agentIntakeAtom, null)
+  appStore.set(agentQueuedAtom, {})
   vi.clearAllMocks()
   vi.unstubAllGlobals()
   appStore.set(agentSetupAtom, null)
@@ -724,3 +727,130 @@ it.each([
     }
   },
 )
+
+describe('queued follow-up', () => {
+  const setup: AgentSetup = {
+    configuration: {
+      provider: 'claude',
+      access: 'api',
+      baseUrl: 'http://127.0.0.1',
+      model: 'fixture',
+      hasApiKey: true,
+    },
+    runtimeAvailable: true,
+    installing: false,
+  }
+  const viewOf = (
+    id: string,
+    status: AgentView['status'],
+    error: string | null = null,
+  ): AgentView => ({
+    conversation: { id, workspaceRoot: '/notes', title: '', provider: 'claude', updatedAt: 1 },
+    messages: [],
+    status,
+    allowChanges: false,
+    permission: null,
+    error,
+  })
+  const sends = () =>
+    vi.mocked(agentCommand).mock.calls.filter(([command]) => command.action === 'send')
+  async function mount() {
+    const { window } = parseHTML('<html><body><div id="root"></div></body></html>')
+    vi.stubGlobal('window', window)
+    vi.stubGlobal('document', window.document)
+    const { createRoot } = await import('react-dom/client')
+    const { flushSync } = await import('react-dom')
+    const root = createRoot(window.document.getElementById('root')!)
+    appStore.set(agentSetupAtom, setup)
+    vi.mocked(agentCommand).mockImplementation(async (command) => {
+      if (command.action === 'setup') return { setup }
+      return {}
+    })
+    const panel = { controller: undefined as unknown as ReturnType<typeof useAgentController> }
+    function Panel() {
+      panel.controller = useAgentController()
+      return null
+    }
+    flushSync(() => root.render(createElement(Provider, { store: appStore }, createElement(Panel))))
+    await vi.waitFor(() => expect(panel.controller.ready).toBe(true))
+    const queue = (text: string) => {
+      flushSync(() =>
+        appStore.set(agentWindowAtom, { ...appStore.get(agentWindowAtom), draft: text }),
+      )
+      flushSync(() => expect(panel.controller.queue(text, {})).toBe(true))
+    }
+    const show = (view: AgentView) => flushSync(() => appStore.set(agentViewAtom, view))
+    return { panel, queue, show, unmount: () => flushSync(() => root.unmount()) }
+  }
+
+  it('sends as plain text when the turn ends, even while the intake still lists that turn’s files', async () => {
+    const attachments = [{ id: 'a', name: 'a.pdf', size: 10 }]
+    appStore.set(agentIntakeAtom, { workspaceRoot: '/notes', attachments })
+    const running = { ...viewOf('A', 'running'), messages: [] as AgentView['messages'] }
+    running.messages.push({
+      id: 'u1',
+      role: 'user',
+      content: 'read this',
+      context: { attachments },
+      createdAt: 1,
+    })
+    appStore.set(agentViewAtom, running)
+    const { panel, queue, show, unmount } = await mount()
+    try {
+      queue('also summarize it')
+      expect(sends()).toHaveLength(0)
+      // The intake refresh is async; the turn's file is still listed when the turn ends.
+      show({ ...running, status: 'idle' })
+      await vi.waitFor(() => expect(sends()).toHaveLength(1))
+      expect(sends()[0][0]).toMatchObject({ text: 'also summarize it' })
+      expect((sends()[0][0] as { context: object }).context).not.toHaveProperty('attachments')
+      await vi.waitFor(() => expect(panel.controller.queued).toBeNull())
+      expect(sends()).toHaveLength(1)
+    } finally {
+      unmount()
+    }
+  })
+
+  it('stays held after a failed turn, even once a later turn succeeds', async () => {
+    appStore.set(agentViewAtom, viewOf('A', 'running'))
+    const { panel, queue, show, unmount } = await mount()
+    try {
+      queue('then rename it')
+      show(viewOf('A', 'error', 'Network error'))
+      await vi.waitFor(() => expect(panel.controller.queued?.held).toBe(true))
+      // A new message clears the error; the queued one must neither send nor read as waiting.
+      show(viewOf('A', 'running'))
+      expect(panel.controller.queued?.held).toBe(true)
+      show(viewOf('A', 'idle'))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(sends()).toHaveLength(0)
+      expect(panel.controller.queued).toEqual({ text: 'then rename it', held: true })
+      panel.controller.sendQueued()
+      await vi.waitFor(() => expect(sends()).toHaveLength(1))
+    } finally {
+      unmount()
+    }
+  })
+
+  it('is held by Stop and keeps to its own conversation', async () => {
+    appStore.set(agentViewAtom, viewOf('A', 'running'))
+    const { panel, queue, show, unmount } = await mount()
+    try {
+      queue('in A')
+      // Conversation B queues independently; stopping B leaves A's line untouched.
+      show(viewOf('B', 'running'))
+      expect(panel.controller.queued).toBeNull()
+      queue('in B')
+      panel.controller.cancel()
+      await vi.waitFor(() => expect(panel.controller.queued).toEqual({ text: 'in B', held: true }))
+      show(viewOf('A', 'idle'))
+      await vi.waitFor(() => expect(sends()).toHaveLength(1))
+      expect(sends()[0][0]).toMatchObject({ conversationId: 'A', text: 'in A' })
+      expect(appStore.get(agentQueuedAtom)).toEqual({
+        B: { text: 'in B', context: {}, held: true },
+      })
+    } finally {
+      unmount()
+    }
+  })
+})

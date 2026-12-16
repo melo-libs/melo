@@ -18,6 +18,8 @@ import type {
 
 const presentationSchema = z.object({
   toolActivity: agentToolActivitySchema.optional(),
+  thought: z.object({ text: z.string(), durationMs: z.number().nonnegative() }).optional(),
+  stopped: z.literal(true).optional(),
   receipt: attachmentReceiptSchema.optional(),
   approval: z
     .object({
@@ -360,6 +362,8 @@ export class ConversationStore {
       receipt: message.receipt,
       plan: message.plan,
       toolActivity: message.toolActivity,
+      thought: message.thought,
+      stopped: message.stopped,
     }))
   }
 
@@ -393,6 +397,8 @@ export class ConversationStore {
             approval: message.approval,
             receipt: message.receipt,
             toolActivity: message.toolActivity,
+            thought: message.thought,
+            stopped: message.stopped,
           }),
         })
     })()
@@ -467,7 +473,8 @@ export class ConversationStore {
   searchHistory(query: string, before?: number): AgentHistorySearch {
     const value = query.trim()
     const args: (string | number)[] = []
-    let where = "m.role IN ('user','assistant')"
+    // A reply that so far holds only reasoning has nothing to match or show.
+    let where = "(m.role='user' OR (m.role='assistant' AND m.content <> ''))"
     if ([...value].length >= 3) {
       where +=
         ' AND m.rowid IN (SELECT rowid FROM agent_history_fts WHERE agent_history_fts MATCH ?)'

@@ -26,6 +26,23 @@ it('shows full changed paragraphs with precise Chinese highlights and no raw pat
   expect(html).not.toContain('@@')
   expect(html).toContain('<details class="agent-diff-context">')
 })
+it('keeps a rewritten Chinese sentence whole instead of slicing it into marks', () => {
+  const html = render(
+    '我们的官网现在看起来有点旧了，很多用户反馈说找不到想要的信息，所以我们决定要改版一下。\n',
+    '现有官网信息层级不清，用户难以找到关键内容，因此启动改版。\n',
+  )
+  expect(html).not.toContain('<mark>')
+  expect(html).toContain('现有官网信息层级不清，用户难以找到关键内容，因此启动改版。')
+})
+it('folds single shared characters into the surrounding edit', () => {
+  const html = render(
+    '我们决定在周三前确认首页文案，负责人是王西。\n',
+    '我们决定在周五前确认首页文案和配图，负责人是王西。\n',
+  )
+  expect(html).toContain('<mark>三</mark>')
+  expect(html).toContain('<mark>五</mark>')
+  expect(html).toContain('<mark>和配图</mark>')
+})
 it('keeps inserted and deleted text safe and complete', () => {
   const html = render('Keep\nRemove <script>\n', 'Keep\n<img src="tracker">\n')
   expect(html).not.toContain('<script>')

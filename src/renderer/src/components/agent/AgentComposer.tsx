@@ -31,6 +31,7 @@ export function AgentComposer({
   loading,
   modelLoad,
   canSend,
+  canQueue,
   connected,
   connectionChecking = false,
   focusKey,
@@ -51,7 +52,8 @@ export function AgentComposer({
 }: {
   attachments: AgentAttachment[]
   draggingFiles: boolean
-  onPasteAttachments(): Promise<boolean>
+  /** Without files, reads the clipboard; with files, attaches them as a drop would. */
+  onPasteAttachments(files?: File[]): Promise<boolean>
   receivingFiles: boolean
   onRemoveAttachment(id: string): void
   draft: string
@@ -64,6 +66,7 @@ export function AgentComposer({
   loading: boolean
   modelLoad: AgentModelLoadState
   canSend: boolean
+  canQueue: boolean
   connected: boolean
   connectionChecking?: boolean
   focusKey: unknown
@@ -79,6 +82,8 @@ export function AgentComposer({
 }) {
   const { t } = useTranslation()
   const input = useRef<HTMLTextAreaElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+  const controlsDisabled = running || busy || loading
   useLayoutEffect(() => {
     input.current?.focus()
   }, [focusKey, connected])
@@ -148,7 +153,7 @@ export function AgentComposer({
                     ? 'agent.selectionPlaceholder'
                     : draft || attachments.length
                       ? 'agent.followUpPlaceholder'
-                      : 'agent.attachmentPlaceholder',
+                      : 'agent.placeholder',
               )
         }
         aria-label={t('agent.placeholder')}
@@ -175,42 +180,75 @@ export function AgentComposer({
       <div className="agent-compose-actions">
         {connected && (
           <>
-            <div className="agent-runtime-select">
-              <Select
-                className="agent-picker"
-                contentClassName="agent-picker-menu"
-                side="top"
-                align="start"
-                icon={<AgentBrandIcon brand={agentHarnessBrand(provider)} size={14} />}
-                label="Harness"
-                value={provider}
-                options={[
-                  {
-                    value: 'claude',
-                    label: 'Claude Code',
-                    icon: <AgentBrandIcon brand="claude-code" size={14} />,
-                  },
-                  {
-                    value: 'codex',
-                    label: 'Codex',
-                    icon: <AgentBrandIcon brand="codex" size={14} />,
-                  },
-                ]}
-                disabled={running || busy || loading}
-                onChange={onProvider}
-                action={{ label: t('agent.connectionSettings'), onSelect: onSettings }}
-              />
-            </div>
+            <button
+              type="button"
+              className="agent-attach"
+              aria-label={t('agent.attachFiles')}
+              title={t('agent.attachFiles')}
+              disabled={controlsDisabled}
+              onClick={() => filePicker.current?.click()}
+            >
+              <Icon name="plus" size={16} />
+            </button>
+            <input
+              ref={filePicker}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? [])
+                // Clear so choosing the same file again still fires a change.
+                event.currentTarget.value = ''
+                if (files.length) void onPasteAttachments(files)
+              }}
+            />
+            <Select
+              className="agent-picker agent-harness"
+              contentClassName="agent-picker-menu"
+              side="top"
+              align="start"
+              icon={<AgentBrandIcon brand={agentHarnessBrand(provider)} size={14} />}
+              label={t('agent.harness')}
+              value={provider}
+              options={[
+                {
+                  value: 'claude',
+                  label: 'Claude Code',
+                  icon: <AgentBrandIcon brand="claude-code" size={14} />,
+                },
+                {
+                  value: 'codex',
+                  label: 'Codex',
+                  icon: <AgentBrandIcon brand="codex" size={14} />,
+                },
+              ]}
+              disabled={controlsDisabled}
+              onChange={onProvider}
+              action={{ label: t('agent.connectionSettings'), onSelect: onSettings }}
+            />
             <AgentModelMenu
               setup={setup?.configuration.provider === provider ? setup : null}
               modelLoad={modelLoad}
-              disabled={running || busy || loading}
+              disabled={controlsDisabled}
               onLoad={onLoadModels}
               onChange={onModelChange}
             />
           </>
         )}
         <span className="agent-spacer" />
+        {running && !interrupting && draft.trim() && (
+          <Button
+            className="agent-send"
+            size="small"
+            variant="primary"
+            disabled={!canQueue}
+            aria-label={t('agent.queue.add')}
+            title={t('agent.queue.add')}
+            onClick={onSend}
+          >
+            <Icon name="arrowUp" size={16} />
+          </Button>
+        )}
         {running && !interrupting ? (
           <Button
             className="agent-send agent-stop"

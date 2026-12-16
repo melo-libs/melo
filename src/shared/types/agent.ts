@@ -39,9 +39,20 @@ export interface AgentMessage {
   receipt?: AttachmentReceipt
   plan?: AgentPlanEntry[]
   approval?: AgentApproval
-  toolStatus?: 'pending' | 'completed' | 'failed'
+  /** 'cancelled' marks a step cut off by a stop, which did not fail. */
+  toolStatus?: 'pending' | 'completed' | 'failed' | 'cancelled'
   toolActivity?: AgentToolActivity
+  /** The model's reasoning before this reply, as streamed by the agent. */
+  thought?: AgentThought
+  /** Marks where a turn was stopped before it finished. */
+  stopped?: true
   createdAt: number
+}
+
+export interface AgentThought {
+  text: string
+  /** From this message's start to the last reasoning chunk. */
+  durationMs: number
 }
 
 export interface AgentHistoryMessage extends AgentMessage {

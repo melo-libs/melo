@@ -10,6 +10,7 @@ import { AgentDateDivider } from './AgentDateDivider'
 import { AgentPermission } from './AgentPermission'
 import { AgentReceipt } from './AgentReceipt'
 import { AgentFilingResult } from './AgentFilingResult'
+import { AgentCopyReply } from './AgentCopyReply'
 
 export function AgentTranscript({
   messages,
@@ -84,6 +85,7 @@ export function AgentTranscript({
           (message) =>
             message.role === 'tool' &&
             !message.plan &&
+            !message.stopped &&
             !message.change &&
             !message.receipt &&
             !message.filing &&
@@ -94,12 +96,44 @@ export function AgentTranscript({
                   message.conversationId !== activeConversation))) &&
             !(
               message.toolStatus !== 'failed' &&
+              message.toolStatus !== 'cancelled' &&
               group.some((item) => item.approval || item.change) &&
               agentTool(message.content)?.readOnly === false
             ),
         )
+        // Reasoning and tool steps are one process, told in the order they happened.
+        const process = group.filter(
+          (message) =>
+            activity.includes(message) || (message.role === 'assistant' && message.thought),
+        )
+        // The process line opens the answer, so the reply reads as one piece below it.
+        const processAt = process.length
+          ? group.find(
+              (message) =>
+                process.includes(message) || (message.role === 'assistant' && message.content),
+            )?.id
+          : undefined
+        const finishedPlan = group.findLast((message) => message.plan)?.plan
+        const stepsDone =
+          process.length &&
+          finishedPlan?.length &&
+          finishedPlan.every((entry) => entry.status === 'completed')
+            ? finishedPlan.length
+            : undefined
+        // Sent attachments carry their own saved note; the separate receipt row is only for older records.
+        const receipt = group.find((message) => message.receipt)?.receipt
+        const attachedReceipt =
+          receipt && first.role === 'user' && first.context?.attachments?.length
+            ? receipt
+            : undefined
+        const live =
+          running && group === groups.at(-1) && first.conversationId === activeConversation
+        const reply = group
+          .filter((message) => message.role === 'assistant' && message.content)
+          .map((message) => message.content)
+          .join('\n\n')
         return (
-          <Fragment key={first.id}>
+          <div className="agent-turn" key={first.id}>
             {imported.length > 0 &&
               !group.some((message) => message.receipt) &&
               dated(
@@ -120,20 +154,22 @@ export function AgentTranscript({
               )}
             {group
               .map((message) => {
-                if (message.id === activity[0]?.id)
-                  return (
-                    <AgentActivity
-                      key={message.id}
-                      messages={activity}
-                      active={
-                        running &&
-                        group === groups.at(-1) &&
-                        first.conversationId === activeConversation
-                      }
-                    />
-                  )
-                if (activity.includes(message)) return null
+                const block = message.id === processAt && (
+                  <AgentActivity
+                    key={`process:${message.id}`}
+                    messages={process}
+                    active={live}
+                    stepsDone={stepsDone}
+                    waiting={group.some(
+                      (item) =>
+                        item.approval?.status === 'pending' &&
+                        item.approval.id === activePermission,
+                    )}
+                  />
+                )
+                if (activity.includes(message)) return block || null
                 if (message.change || message.filing) return null
+                if (message.receipt && attachedReceipt) return null
                 if (message.receipt)
                   return (
                     <AgentReceipt
@@ -158,10 +194,26 @@ export function AgentTranscript({
                       }
                     />
                   )
+                if (message.stopped) {
+                  const plan = group.findLast((item) => item.plan)?.plan
+                  return (
+                    <p key={message.id} className="agent-plan-complete agent-stopped">
+                      <span />
+                      {plan?.length
+                        ? t('agent.stoppedAt', {
+                            done: plan.filter((entry) => entry.status === 'completed').length,
+                            total: plan.length,
+                          })
+                        : t('agent.stopped')}
+                    </p>
+                  )
+                }
                 if (message.plan) {
                   const complete =
                     message.plan.length > 0 &&
                     message.plan.every((entry) => entry.status === 'completed')
+                  // With a process block the finished count lives in its summary line.
+                  if (complete && stepsDone) return null
                   return complete ? (
                     <p key={message.id} className="agent-plan-complete">
                       <span>✓</span>
@@ -176,7 +228,9 @@ export function AgentTranscript({
                   )
                 }
                 if (message.role === 'tool') return null
-                return (
+                // Its reasoning already sits in the process block; only words still to show.
+                if (!message.content) return block || null
+                const bubble = (
                   <ContextMenu.Root key={message.id}>
                     <ContextMenu.Trigger asChild>
                       <div
@@ -188,12 +242,8 @@ export function AgentTranscript({
                           content={message.content}
                           role={message.role}
                           context={message.context}
+                          receipt={message === first ? attachedReceipt : undefined}
                           workspaceRoot={message.workspaceRoot}
-                          complete={
-                            !running ||
-                            message.conversationId !== activeConversation ||
-                            message.id !== messages.at(-1)?.id
-                          }
                           onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}
                           onOpenMessage={onOpenMessage}
                         />
@@ -211,6 +261,14 @@ export function AgentTranscript({
                       </ContextMenu.Content>
                     </ContextMenu.Portal>
                   </ContextMenu.Root>
+                )
+                return block ? (
+                  <Fragment key={message.id}>
+                    {block}
+                    {bubble}
+                  </Fragment>
+                ) : (
+                  bubble
                 )
               })
               .map(
@@ -242,7 +300,8 @@ export function AgentTranscript({
                   onUndo={(ids) => onUndo(first.conversationId, ids)}
                 />,
               )}
-          </Fragment>
+            {reply && !live && <AgentCopyReply text={reply} />}
+          </div>
         )
       })}
     </>

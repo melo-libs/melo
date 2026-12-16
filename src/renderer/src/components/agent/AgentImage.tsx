@@ -12,11 +12,14 @@ export function AgentImage({
   alt,
   workspaceRoot,
   attachmentId,
+  onUnavailable,
 }: {
   source?: string
   alt: string
   workspaceRoot?: string
   attachmentId?: string
+  /** Lets a caller show the file another way instead of the broken-image row. */
+  onUnavailable?(): void
 }) {
   const { t } = useTranslation()
   const image = useMemo(() => agentImageSource(source ?? ''), [source])
@@ -59,6 +62,9 @@ export function AgentImage({
     (!image && !attachmentId) ||
     failed === key ||
     (local && ((!conversation && !workspaceRoot) || (preview?.key === key && !url)))
+  useEffect(() => {
+    if (unavailable) onUnavailable?.()
+  }, [unavailable, onUnavailable])
   return (
     <span className="agent-image">
       {unavailable ? (

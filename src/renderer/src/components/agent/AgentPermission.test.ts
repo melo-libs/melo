@@ -71,6 +71,8 @@ it('keeps arrows and newlines in a target path instead of parsing it as presenta
   expect(html).toContain(path)
   expect(html).toContain('First line\nSecond line')
   expect(html).toContain('agent.allowConversation')
+  // Opt-in: allowing once never silently covers the rest of the run.
+  expect(html).toMatch(/<input type="checkbox"(?![^>]*checked="")[^>]*>agent.allowConversation/)
 })
 
 it.each([

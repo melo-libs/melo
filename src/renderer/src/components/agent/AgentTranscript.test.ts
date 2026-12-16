@@ -57,8 +57,9 @@ it('keeps native activity and resolved permissions compact while retaining comma
       ],
     }),
   )
-  expect(activity.slice(0, activity.indexOf('</summary>'))).toContain('agent.activityDetails')
-  expect(activity.slice(0, activity.indexOf('</summary>'))).not.toContain('pdftotext')
+  const head = activity.slice(0, activity.indexOf('</button>'))
+  expect(head).toContain('agent.activityKinds.other')
+  expect(head).not.toContain('pdftotext')
   expect(activity).toContain('pdftotext')
   for (const status of ['pending', 'allowed', 'declined', 'expired'] as const) {
     const permission = {
@@ -139,15 +140,18 @@ it('keeps a failed attempt in details without presenting it as the task result',
       }),
     )
   const html = render(true)
-  const summary = html.slice(0, html.indexOf('</summary>'))
-  expect(summary).toContain('agent.activityDetails')
+  const summary = html.slice(0, html.indexOf('</button>'))
+  expect(summary).toContain('agent.activityKinds.other')
   expect(summary).not.toContain('Failed')
   expect(summary).not.toContain('completed')
   expect(html).toContain('agent.activityAttemptFailed')
-  expect(html).toContain('agent.activityKinds.read')
+  expect(html).toContain('agent.activityVerbs.read')
   expect(html).toContain('report.pdf')
-  expect(html).toContain('agent.activityInProgress')
-  expect(render(false)).not.toContain('agent.activityInProgress')
+  expect(html).toContain('data-current="true"')
+  expect(render(false)).not.toContain('data-current')
+  expect(render(false).slice(0, render(false).indexOf('</button>'))).toContain(
+    'agent.activitySummary.read',
+  )
   expect(render(false)).toContain('agent.activityEnded')
 })
 
@@ -404,7 +408,7 @@ it('shows Inbox receipt separately from changes and never offers import undo whi
   expect(imports).toBe('')
 })
 
-it('keeps a single trash result collapsed with one restore action, then records restoration', () => {
+it('shows a single trash result as one card row with one restore action, then records restoration', () => {
   const messages: AgentMessage[] = [
     {
       id: 'trash-result',
@@ -424,10 +428,10 @@ it('keeps a single trash result collapsed with one restore action, then records 
       }),
     )
   const html = render()
-  expect(html).toContain('<details class="agent-change-details">')
-  expect(html).not.toContain(' open')
-  expect(html).not.toContain('agent-card-heading')
-  expect(html).toContain('agent.trashedCount')
+  expect(html).toContain('agent-filing-row')
+  expect(html).not.toContain('agent-filing-head')
+  expect(html).not.toContain('<details')
+  expect(html).toContain('agent.changeStatus.trash')
   expect(html).toContain('report.pdf')
   expect(html.match(/<button/g)).toHaveLength(1)
   expect(html).toContain('agent.restore')
@@ -540,9 +544,15 @@ it('keeps filing completion to one collapsed receipt and undoes the remaining fi
   expect(html).not.toContain('<details class="agent-filing-details" open')
   expect(html).not.toContain('class="agent-quiet"')
   expect(html.match(/class="[^"]*agent-filing-undo/g)).toHaveLength(1)
-  const output = AgentFilingResult(props)
-  const undo = output.props.children[1] as ReactElement<{ onClick(): void }>
-  undo.props.onClick()
+  const findUndo = (node: unknown): ReactElement<{ onClick(): void }> | undefined => {
+    if (!node || typeof node !== 'object') return undefined
+    if (Array.isArray(node)) return node.map(findUndo).find(Boolean)
+    const element = node as ReactElement<{ className?: string; children?: unknown }>
+    return element.props?.className?.split(' ').includes('agent-filing-undo')
+      ? (element as ReactElement<{ onClick(): void }>)
+      : findUndo(element.props?.children)
+  }
+  findUndo(AgentFilingResult(props))!.props.onClick()
   expect(onUndo).toHaveBeenCalledOnce()
   expect(
     renderToStaticMarkup(createElement(AgentFilingResult, { ...props, disabled: true })),
@@ -725,7 +735,128 @@ it('separates an overnight reply by its actual local date, without splitting aga
     true,
   )
   expect(pending.match(/class="agent-date-divider"/g)).toHaveLength(2)
-  expect(pending).toContain('agent.activityInProgress')
+  expect(pending).toContain('data-current="true"')
   expect(pending).not.toContain('agent.activityEnded')
   expect(pending).toContain('data-pending')
+})
+
+it('describes steps by what they acted on and merges back-to-back browsing', () => {
+  const step = (id: string, content: string, toolActivity: AgentMessage['toolActivity']) => ({
+    id,
+    role: 'tool' as const,
+    content,
+    toolStatus: 'completed' as const,
+    toolActivity,
+    createdAt: 1,
+  })
+  const html = renderToStaticMarkup(
+    createElement(AgentActivity, {
+      active: false,
+      messages: [
+        step('run', 'pdftotext a.pdf -', { kind: 'execute', detail: 'Extract PDF text' }),
+        step('raw', 'ls -la Projects\nmore', { kind: 'execute' }),
+        step('root', 'melo_list_files', { kind: 'other', target: '.' }),
+        step('projects', 'melo_list_files', { kind: 'other', target: 'Projects/融资' }),
+        step('search', 'melo_search', { kind: 'other', detail: 'BP' }),
+      ],
+    }),
+  )
+  const summary = html.slice(0, html.indexOf('</button>'))
+  expect(summary).toContain('agent.activitySummary.browse')
+  expect(summary).toContain('agent.activitySummary.command')
+  expect(summary).not.toContain('agent.activitySummary.read')
+  expect(html).toContain('Extract PDF text')
+  expect(html).toContain('ls -la Projects')
+  expect(html).not.toContain('ls -la Projects\nmore</span>')
+  expect(html).toContain('“BP”')
+  // The two folder steps read as one row.
+  expect(html.match(/agent\.activityVerbs\.browse/g)).toHaveLength(1)
+  expect(html).toContain('agent.workspaceRoot')
+  expect(html).toContain('Projects/融资')
+})
+
+const transcript = (messages: AgentHistoryMessage[]) =>
+  renderToStaticMarkup(
+    createElement(AgentTranscript, {
+      messages,
+      running: false,
+      busy: false,
+      activeWorkspace: '/notes',
+      highlight: null,
+      onOpenFile: () => {},
+      onOpenMessage: () => {},
+      onRespond: () => {},
+      onUndo: () => {},
+      onUndoFiling: () => {},
+      onDelete: () => {},
+    }),
+  )
+const base = { conversationId: 'c', workspaceRoot: '/notes', createdAt: 1 }
+
+it('folds a finished plan into the process summary instead of a row of its own', () => {
+  const plan = [
+    { content: 'Read notes', status: 'completed' as const },
+    { content: 'File them', status: 'completed' as const },
+  ]
+  const ask = { ...base, id: 'ask', sequence: 1, role: 'user' as const, content: 'File my notes' }
+  const done = { ...base, id: 'plan', sequence: 2, role: 'tool' as const, content: '', plan }
+  const read = {
+    ...base,
+    id: 'read',
+    sequence: 3,
+    role: 'tool' as const,
+    content: 'melo_read_document',
+    toolStatus: 'completed' as const,
+    toolActivity: { kind: 'read' as const, target: 'Inbox/a.md' },
+  }
+  const withProcess = transcript([ask, done, read])
+  expect(withProcess).toContain('agent.activitySummary.steps')
+  expect(withProcess).not.toContain('agent-plan-complete')
+  // Without a process block there is nowhere else to say it.
+  expect(transcript([ask, done])).toContain('agent-plan-complete')
+})
+
+it('notes where each sent attachment was saved in its size line, without a separate receipt row', () => {
+  const ask = {
+    ...base,
+    id: 'ask',
+    sequence: 1,
+    role: 'user' as const,
+    content: 'File this',
+    context: { attachments: [{ id: 'a', name: 'budget.xlsx', size: 10 }] },
+  }
+  const receipt = {
+    ...base,
+    id: 'receipt',
+    sequence: 2,
+    role: 'tool' as const,
+    content: '',
+    receipt: {
+      files: [
+        { id: 'a', name: 'budget.xlsx', path: 'Inbox/budget.xlsx', status: 'stored' as const },
+      ],
+    },
+  }
+  const html = transcript([ask, receipt] as AgentHistoryMessage[])
+  expect(html).toMatch(/<small>[^<]*agent\.receipt\.saved<\/small>/)
+  expect(html).not.toContain('agent-attachments-receipt')
+  expect(html).not.toContain('class="agent-receipt"')
+})
+
+it('opens the answer with the process line instead of splitting the reply around it', () => {
+  const ask = { ...base, id: 'ask', sequence: 1, role: 'user' as const, content: 'Move it' }
+  const intro = { ...base, id: 'intro', sequence: 2, role: 'assistant' as const, content: 'INTRO' }
+  const step = {
+    ...base,
+    id: 'step',
+    sequence: 3,
+    role: 'tool' as const,
+    content: 'melo_list_files',
+    toolStatus: 'completed' as const,
+    toolActivity: { kind: 'read' as const, target: 'Projects' },
+  }
+  const done = { ...base, id: 'done', sequence: 4, role: 'assistant' as const, content: 'DONE' }
+  const html = transcript([ask, intro, step, done])
+  expect(html.indexOf('agent-activity-head')).toBeLessThan(html.indexOf('INTRO'))
+  expect(html.indexOf('INTRO')).toBeLessThan(html.indexOf('DONE'))
 })

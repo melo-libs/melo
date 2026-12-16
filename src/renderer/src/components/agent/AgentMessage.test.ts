@@ -5,7 +5,7 @@ import { AgentMessage } from './AgentMessage'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const render = (content: string) =>
-  renderToStaticMarkup(createElement(AgentMessage, { content, role: 'assistant', complete: true }))
+  renderToStaticMarkup(createElement(AgentMessage, { content, role: 'assistant' }))
 
 describe('Agent reply rendering', () => {
   it('highlights the recommendation without highlighting its explanation or ordinary emphasis', () => {
@@ -82,7 +82,6 @@ describe('Agent reply rendering', () => {
       createElement(AgentMessage, {
         content: '![Reference](https://example.com/reference.jpg)\n\n![unsafe](javascript:alert)',
         role,
-        complete: true,
       }),
     )
     expect(html).toContain('<img src="https://example.com/reference.jpg"')
@@ -97,7 +96,6 @@ it('keeps a quote and its source with the question', () => {
     createElement(AgentMessage, {
       content: 'What does this mean?',
       role: 'user',
-      complete: true,
       context: { filePath: 'notes/Ideas.md', selection: 'Two ways to view the same files.' },
       onOpenFile: () => {},
     }),
@@ -113,7 +111,6 @@ it('renders cited workspace documents as file actions instead of external URLs',
     createElement(AgentMessage, {
       content: 'See [Packing](Travel/packing.md).',
       role: 'assistant',
-      complete: true,
       onOpenFile: () => {},
     }),
   )
@@ -132,7 +129,6 @@ it('renders each moved PDF as a clickable file action, including filenames with 
     createElement(AgentMessage, {
       content: names.map((name) => `- [${name}](资料/${name})`).join('\n'),
       role: 'assistant',
-      complete: true,
       onOpenFile: () => {},
     }),
   )
@@ -143,7 +139,6 @@ it('renders each moved PDF as a clickable file action, including filenames with 
     createElement(AgentMessage, {
       content: '![图](资料/My image (PA).png)',
       role: 'assistant',
-      complete: true,
       workspaceRoot: '/notes',
     }),
   )
@@ -158,7 +153,6 @@ it('does not turn the conversation’s current document into a repeated message 
     createElement(AgentMessage, {
       content: 'Which model are you?',
       role: 'user',
-      complete: true,
       context: { filePath: 'notes/Ideas.md' },
       onOpenFile: () => {},
     }),
@@ -166,4 +160,10 @@ it('does not turn the conversation’s current document into a repeated message 
   expect(html).toContain('Which model are you?')
   expect(html).not.toContain('agent-quote')
   expect(html).not.toContain('Ideas.md')
+})
+
+it('keeps one highlight around a sentence that mixes code and links', () => {
+  const html = render('==建议把它移到 `Projects/` ，文件名保持不变。==')
+  expect(html.match(/<mark>/g)).toHaveLength(1)
+  expect(html).toContain('<mark>建议把它移到 <code>Projects/</code> ，文件名保持不变。</mark>')
 })

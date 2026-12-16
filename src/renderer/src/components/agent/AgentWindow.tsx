@@ -22,9 +22,11 @@ import { useAgentAccounts } from './useAgentAccounts'
 import { AgentWelcome } from './AgentWelcome'
 import { AgentEntry } from './AgentEntry'
 import { AgentTranscript } from './AgentTranscript'
+import { AgentElapsed, AgentLoader } from './AgentRunStatus'
 import { AgentSearch } from './AgentSearch'
 import { AgentComposer } from './AgentComposer'
-import { agentErrorText } from './agentError'
+import { AgentQueued } from './AgentQueued'
+import { agentErrorNeedsSettings, agentErrorText } from './agentError'
 import { useAgentGeometry } from './useAgentGeometry'
 import { useAgentController } from './useAgentController'
 import './agent.scss'
@@ -70,6 +72,12 @@ export const AgentWindow = ({
     ready,
     connected,
     canSend,
+    canQueue,
+    queued,
+    queue,
+    sendQueued,
+    editQueued,
+    removeQueued,
     attachments,
     receivingFiles,
     pasteAttachments,
@@ -125,6 +133,7 @@ export const AgentWindow = ({
     .slice(turnStart + 1)
     .filter((message) => message.plan)
     .at(-1)
+  const turnAt = view?.messages[turnStart]?.createdAt
   const plan = planMessage?.plan,
     inProgress = plan?.findIndex((entry) => entry.status === 'in_progress') ?? -1
   const step =
@@ -233,7 +242,9 @@ export const AgentWindow = ({
     text = state.draft.trim() || (attachments.length ? t('agent.organizeAttachments') : ''),
     context: AgentContext = state.context,
   ) => {
-    if (send(text, context)) {
+    const accepted =
+      running && view?.status !== 'awaiting-permission' ? queue(text, context) : send(text, context)
+    if (accepted) {
       setSearching(false)
       nearBottom.current = true
     }
@@ -487,12 +498,17 @@ export const AgentWindow = ({
                   </div>
                 )}
                 {(error || view?.error) && (
-                  <div className="agent-error" role="alert">
-                    <strong>{t('agent.failed')}</strong>
-                    <p>{agentErrorText(error || view?.error || '')}</p>
-                    <button className="agent-quiet" onClick={() => openSettings()}>
-                      {t('agent.connectionSettings')}
-                    </button>
+                  <div className="agent-error agent-turn-error" role="alert">
+                    <Icon name="info" size={16} />
+                    <div>
+                      <strong>{t('agent.failed')}</strong>
+                      <p>{agentErrorText(error || view?.error || '')}</p>
+                      {agentErrorNeedsSettings(error || view?.error || '') && (
+                        <button className="agent-quiet" onClick={() => openSettings()}>
+                          {t('agent.connectionSettings')}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -506,7 +522,7 @@ export const AgentWindow = ({
           )}
           {running && (
             <div className="agent-status" role="status">
-              <span className="agent-status-dot" />
+              <AgentLoader />
               {view?.permission ? (
                 <button
                   className="agent-quiet"
@@ -525,9 +541,20 @@ export const AgentWindow = ({
                   {progress}
                 </button>
               ) : (
-                progress
+                <span className="agent-shimmer">{progress}</span>
               )}
+              {turnAt !== undefined && <AgentElapsed since={turnAt} />}
             </div>
+          )}
+          {queued && (
+            <AgentQueued
+              text={queued.text}
+              held={queued.held}
+              disabled={busy || (running && !queued.held)}
+              onSend={sendQueued}
+              onEdit={editQueued}
+              onRemove={removeQueued}
+            />
           )}
           {
             <AgentComposer
@@ -546,6 +573,7 @@ export const AgentWindow = ({
               loading={loading}
               modelLoad={modelLoad}
               canSend={canSend}
+              canQueue={canQueue}
               connected={connected}
               connectionChecking={connectionChecking}
               focusKey={state.context}

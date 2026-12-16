@@ -1,14 +1,13 @@
-import { Fragment, memo, useMemo, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Fragment, memo, useMemo, type ReactNode } from 'react'
 import type { JSONContent } from '@tiptap/core'
 import { IpcChannels } from '@shared/types/ipc'
 import { safeExternalUrl } from '../../lib/url'
-import { Icon } from '../Icon'
 import type { AgentContext } from '@shared/types/agent'
 import { AgentQuote } from './AgentQuote'
 import { AgentAttachments } from './AgentAttachments'
 import { agentFilePath } from './agentFiles'
 import { agentMarkdown, userMarkdown } from './agentMarkdown'
+import type { AttachmentReceipt } from '@shared/agentAttachments'
 import { AgentImage } from './AgentImage'
 
 function renderNode(
@@ -18,18 +17,35 @@ function renderNode(
   onOpenMessage?: (id: string) => void,
   workspaceRoot?: string,
 ): ReactNode {
-  const children = node.content?.map((child, index) =>
-    renderNode(child, index, onOpenFile, onOpenMessage, workspaceRoot),
-  )
+  // One highlighted sentence is often several text runs (plain, code, link); wrapping
+  // each run in its own <mark> leaves seams, so a run of highlighted siblings shares one.
+  let children: ReactNode[] | undefined
+  if (node.content) {
+    children = []
+    let highlighted: ReactNode[] = []
+    const flush = () => {
+      if (highlighted.length)
+        children!.push(<mark key={`mark:${children!.length}`}>{highlighted}</mark>)
+      highlighted = []
+    }
+    node.content.forEach((child, index) => {
+      const marks = child.marks ?? []
+      if (child.type === 'text' && marks.some((mark) => mark.type === 'highlight')) {
+        const plain = { ...child, marks: marks.filter((mark) => mark.type !== 'highlight') }
+        highlighted.push(renderNode(plain, index, onOpenFile, onOpenMessage, workspaceRoot))
+        return
+      }
+      flush()
+      children!.push(renderNode(child, index, onOpenFile, onOpenMessage, workspaceRoot))
+    })
+    flush()
+  }
   if (node.type === 'text') {
     let text: ReactNode = node.text
     for (const mark of node.marks ?? []) {
       switch (mark.type) {
         case 'bold':
           text = <strong>{text}</strong>
-          break
-        case 'highlight':
-          text = <mark>{text}</mark>
           break
         case 'italic':
           text = <em>{text}</em>
@@ -151,22 +167,20 @@ function renderNode(
 export const AgentMessage = memo(function AgentMessage({
   content,
   role,
-  complete,
   context,
   onOpenFile,
   onOpenMessage,
   workspaceRoot,
+  receipt,
 }: {
   content: string
   role: 'assistant' | 'user'
-  complete: boolean
   context?: AgentContext
   onOpenFile?(path: string): void
   onOpenMessage?(id: string): void
   workspaceRoot?: string
+  receipt?: AttachmentReceipt
 }) {
-  const { t } = useTranslation()
-  const [copied, setCopied] = useState(false)
   const document = useMemo(
     () => (role === 'assistant' ? agentMarkdown : userMarkdown).parse(content),
     [content, role],
@@ -184,6 +198,7 @@ export const AgentMessage = memo(function AgentMessage({
         <AgentAttachments
           files={context.attachments}
           workspaceRoot={workspaceRoot}
+          receipt={receipt}
           onOpen={onOpenFile ? (id) => onOpenFile(`melo-attachment:${id}`) : undefined}
         />
       )}
@@ -192,18 +207,6 @@ export const AgentMessage = memo(function AgentMessage({
       )}
       {content && (
         <div className={`agent-markdown${role === 'user' ? ' agent-user-text' : ''}`}>{body}</div>
-      )}
-      {role === 'assistant' && complete && (
-        <button
-          className="agent-quiet agent-copy"
-          aria-label={t(copied ? 'agent.copied' : 'agent.copyReply')}
-          onClick={() => {
-            void navigator.clipboard.writeText(content).then(() => setCopied(true))
-          }}
-        >
-          <Icon name={copied ? 'tick' : 'copy'} size={14} />
-          {copied && t('agent.copied')}
-        </button>
       )}
     </div>
   )

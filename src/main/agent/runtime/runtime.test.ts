@@ -4,7 +4,7 @@ import path from 'node:path'
 import { RequestError } from '@agentclientprotocol/sdk'
 import { expect, it, vi } from 'vitest'
 import { apiModelConnection } from '../../../shared/agentApi'
-import { createRuntimeFactory } from './runtime'
+import { createRuntimeFactory, toolSubject } from './runtime'
 import { AcpConnection } from './acpConnection'
 import type { AcpConnectionOptions } from './acpConnection'
 import { RuntimeEnvironment } from './runtimeEnvironment'
@@ -163,6 +163,13 @@ it('reuses the prepared adapter while giving each turn fresh tools, callbacks an
         handlers.onUpdate({
           sessionId: String(sequence),
           update: {
+            sessionUpdate: 'agent_thought_chunk',
+            content: { type: 'text', text: `about ${prompt[0].text}` },
+          },
+        })
+        handlers.onUpdate({
+          sessionId: String(sequence),
+          update: {
             sessionUpdate: 'agent_message_chunk',
             content: { type: 'text', text: prompt[0].text },
           },
@@ -226,8 +233,14 @@ it('reuses the prepared adapter while giving each turn fresh tools, callbacks an
     expect(start).toHaveBeenCalledTimes(1)
     expect(createSession).toHaveBeenCalledTimes(2)
     expect(closeSession).toHaveBeenCalledTimes(2)
-    expect(firstEvents.mock.calls).toEqual([[{ type: 'text', text: 'first' }]])
-    expect(secondEvents.mock.calls).toEqual([[{ type: 'text', text: 'second' }]])
+    expect(firstEvents.mock.calls).toEqual([
+      [{ type: 'thought', text: 'about first' }],
+      [{ type: 'text', text: 'first' }],
+    ])
+    expect(secondEvents.mock.calls).toEqual([
+      [{ type: 'thought', text: 'about second' }],
+      [{ type: 'text', text: 'second' }],
+    ])
     expect(toolClosures.every((close) => close.mock.calls.length === 1)).toBe(true)
     expect(close).not.toHaveBeenCalled()
   } finally {
@@ -424,4 +437,40 @@ it('uses the conversation API model for both warmup and the next session, scoped
     await factory.close!()
     vi.restoreAllMocks()
   }
+})
+
+it('names what a step acted on in the user’s terms', () => {
+  expect(toolSubject({ directory: '' }, 'claude', 'melo_list_files', 'other')).toEqual({
+    target: '.',
+  })
+  expect(
+    toolSubject(
+      { server: 'melo', tool: 'melo_list_files', arguments: { directory: 'Projects' } },
+      'codex',
+      'melo_list_files',
+      'other',
+    ),
+  ).toEqual({ target: 'Projects' })
+  expect(toolSubject({ query: '跟进' }, 'claude', 'melo_search', 'search')).toEqual({
+    detail: '跟进',
+  })
+  expect(
+    toolSubject(
+      { command: 'pdftotext a.pdf -', description: 'Extract PDF text' },
+      'claude',
+      undefined,
+      'execute',
+    ),
+  ).toEqual({ detail: 'Extract PDF text' })
+  expect(
+    toolSubject(
+      { command: 'ls', command_description: 'List files' },
+      'claude',
+      undefined,
+      'execute',
+    ),
+  ).toEqual({ detail: 'List files' })
+  // A command without a stated purpose and an unrelated tool add nothing.
+  expect(toolSubject({ command: 'ls' }, 'codex', undefined, 'execute')).toEqual({})
+  expect(toolSubject({ file_path: 'a.md' }, 'claude', undefined, 'read')).toEqual({})
 })
