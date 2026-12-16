@@ -26,12 +26,12 @@ it('makes newly attached files the default targets and labels the open editor fi
   )
   expect(current).not.toContain('File open in the editor at send time')
   expect(system).toContain(
-    'A user request explicitly naming another file or referring to a quoted passage or the open editor file overrides that default.',
+    'A request that names another file, quotes a passage or points at the open file overrides that default.',
   )
   expect(system).toContain(
-    'If several sources are plausible and the request does not distinguish them, ask which one before changing files.',
+    'If several sources fit and the request does not say which, ask before changing files.',
   )
-  expect(system).toContain('Never edit an unrelated editor file just because it is open.')
+  expect(system).toContain('Never edit a file just because it is open')
   expect(current).toContain('User request:\n帮我整理这个文件')
 })
 
@@ -53,7 +53,7 @@ it('keeps attachment references in follow-ups without turning the current editor
       },
     ],
   })
-  expect(system).toContain('Without new attachments, continue the subject of an ongoing task')
+  expect(system).toContain('Without new attachments, continue the ongoing task')
   expect(prompt).toContain('csv: Inbox/report.csv')
   expect(prompt).toContain('File open in the editor at send time, relative to workspace: Ideas.md')
 })
