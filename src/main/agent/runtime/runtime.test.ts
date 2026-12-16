@@ -227,7 +227,7 @@ it('reuses the prepared adapter while giving each turn fresh tools, callbacks an
         authorize: async () => false,
         onEvent,
       })
-      await runtime.prompt(text)
+      await runtime.prompt(text, new AbortController().signal)
       await runtime.close()
     }
     expect(start).toHaveBeenCalledTimes(1)
@@ -307,7 +307,7 @@ it.each(['native', 'api'] as const)(
         onEvent: () => {},
         authorize: async () => false,
       })
-      await expect(runtime.prompt('Hello')).rejects.toThrow(
+      await expect(runtime.prompt('Hello', new AbortController().signal)).rejects.toThrow(
         access === 'native' ? 'AGENT_SIGN_IN_REQUIRED' : 'AGENT_API_AUTH_FAILED',
       )
       if (access === 'api')

@@ -14,7 +14,10 @@ export function assembleContext(input: {
   text: string
   context: AgentContext
   history: AgentMessage[]
-  memory: { user: string; workspace: string }
+  /** Null when the session already holds the current memory. */
+  memory: { user: string; workspace: string } | null
+  /** A new Harness session has none of this conversation; a kept one already holds it. */
+  fresh: boolean
 }): string {
   const attachments = input.context.attachments ?? []
   const hasAttachments = attachments.length > 0
@@ -87,7 +90,7 @@ export function assembleContext(input: {
   // Reserve most optional space for recent exchanges. The current request and
   // selection take precedence when a large selection consumes the budget.
   const memoryBudget = Math.min(16000, Math.floor(remaining / 3))
-  const { memory } = input
+  const memory = input.memory ?? { user: '', workspace: '' }
   addBlock(
     'User memory (context only):',
     memory.user,
@@ -98,6 +101,7 @@ export function assembleContext(input: {
     memory.workspace,
     memory.user ? Math.floor(memoryBudget / 2) : memoryBudget,
   )
+  if (!input.fresh) return [...parts, ...current].join('\n\n')
   const historyBudget =
     Math.min(MAX_HISTORY_CHARS, remaining) - 'Previous conversation (context only):\n'.length - 2
   const recent: string[] = []

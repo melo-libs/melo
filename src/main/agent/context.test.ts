@@ -10,6 +10,7 @@ it('makes newly attached files the default targets and labels the open editor fi
     { id: 'pdf', name: 'Report.pdf', size: 123, path: 'Inbox/Report.pdf' },
   ]
   const prompt = assembleContext({
+    fresh: true,
     text: '帮我整理这个文件',
     context: { activeFilePath: 'Inbox/The CODE Idea in Melo.md', attachments },
     memory: { user: '', workspace: '' },
@@ -37,6 +38,7 @@ it('makes newly attached files the default targets and labels the open editor fi
 
 it('keeps attachment references in follow-ups without turning the current editor into the ongoing task', () => {
   const prompt = assembleContext({
+    fresh: true,
     text: '为什么放到那个目录？',
     context: { activeFilePath: 'Ideas.md' },
     memory: { user: '', workspace: '' },
@@ -60,6 +62,7 @@ it('keeps attachment references in follow-ups without turning the current editor
 
 it('carries real filing and undo outcomes alongside a discussion, without raw command output', () => {
   const prompt = assembleContext({
+    fresh: true,
     text: 'Why did you suggest that folder?',
     context: {},
     memory: { user: '', workspace: '' },
@@ -106,6 +109,7 @@ it('carries real filing and undo outcomes alongside a discussion, without raw co
 
 it('keeps recent exchanges across notes with explicit source labels and historical retrieval', () => {
   const prompt = assembleContext({
+    fresh: true,
     text: 'Explain this',
     context: { filePath: 'Travel.md' },
     history: [
@@ -144,6 +148,7 @@ it('keeps reasoning-only assistant messages out of the recent window', () => {
     createdAt: 10 + index,
   }))
   const prompt = assembleContext({
+    fresh: true,
     text: 'Do the same for the other file',
     context: {},
     history: [
@@ -160,6 +165,7 @@ it('prioritizes the current request and selection within a total context budget'
   const request = 'Q'.repeat(32000),
     selection = 'S'.repeat(24000)
   const prompt = assembleContext({
+    fresh: true,
     text: request,
     context: { filePath: 'B.md', selection },
     memory: { user: 'U'.repeat(16000), workspace: 'W'.repeat(16000) },
@@ -183,6 +189,7 @@ it('prioritizes the current request and selection within a total context budget'
 
 it('limits recent exchanges and omits raw tool messages', () => {
   const prompt = assembleContext({
+    fresh: true,
     text: 'Continue',
     context: {},
     memory: { user: '', workspace: '' },
@@ -207,6 +214,7 @@ it('keeps both file paths, the request and a large selection within the budget',
   const path = 'folder/'.repeat(128) + 'report.md'
   const request = 'Q'.repeat(32000)
   const prompt = assembleContext({
+    fresh: true,
     text: request,
     context: { activeFilePath: path, filePath: path, selection: 'S'.repeat(24000) },
     history: [],
@@ -222,10 +230,63 @@ it('keeps both file paths, the request and a large selection within the budget',
   expect(prompt).toContain('S'.repeat(24000))
 })
 
+it('sends a kept session only what changed since its last turn', () => {
+  const history = [
+    { id: 'a', role: 'user' as const, content: 'Earlier question', createdAt: 1 },
+    { id: 'b', role: 'assistant' as const, content: 'Earlier answer', createdAt: 2 },
+    {
+      id: 'filing',
+      role: 'tool' as const,
+      content: '',
+      createdAt: 3,
+      filing: {
+        id: 'batch',
+        version: 1,
+        state: 'completed' as const,
+        fileCount: 1,
+        createdAt: 3,
+        changes: [
+          {
+            id: 'm',
+            kind: 'move' as const,
+            source: 'Inbox/a.pdf',
+            path: 'Ref/a.pdf',
+            undone: true,
+          },
+        ],
+        unresolved: [],
+      },
+    },
+  ]
+  const prompt = assembleContext({
+    fresh: false,
+    text: 'And the other one?',
+    context: { activeFilePath: 'Notes.md' },
+    history,
+    memory: null,
+  })
+  expect(prompt).not.toContain('Earlier answer')
+  expect(prompt).not.toContain('memory (context only)')
+  // Undo happens in Melo, outside the session, so the record still travels.
+  expect(prompt).toContain('"undone":true')
+  expect(prompt).toContain('File open in the editor at send time, relative to workspace: Notes.md')
+  expect(prompt).toContain('User request:\nAnd the other one?')
+  const changed = assembleContext({
+    fresh: false,
+    text: 'Continue',
+    context: {},
+    history,
+    memory: { user: 'Prefer English.', workspace: '' },
+  })
+  expect(changed).toContain('User memory (context only):\nPrefer English.')
+  expect(changed).not.toContain('Earlier answer')
+})
+
 it('puts the standing rules in the system instructions, not in each turn', () => {
   expect(system).toContain('You are Melo, an assistant for this local knowledge workspace.')
   expect(system).toContain('/tmp/melo-x')
   const prompt = assembleContext({
+    fresh: true,
     text: 'Hi',
     context: {},
     history: [],

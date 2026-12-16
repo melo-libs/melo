@@ -295,7 +295,10 @@ it.skipIf(process.env.MELO_CODEX_API_CHECK !== '1').each([
           },
         })
         await runtime
-          .prompt('Read note.md with melo_read_document and reply Connected.')
+          .prompt(
+            'Read note.md with melo_read_document and reply Connected.',
+            new AbortController().signal,
+          )
           .catch((error) => {
             throw errors[0] ?? error
           })

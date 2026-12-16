@@ -28,6 +28,7 @@ const {
   historyMaintenance,
   cleanup,
   nativeLoad,
+  refreshSessions,
 } = vi.hoisted(() => ({
   profiles: {
     claude: { provider: 'claude', access: 'native', baseUrl: '', model: '', hasApiKey: false },
@@ -37,6 +38,7 @@ const {
   settingsSender: { mainFrame: {}, send: vi.fn() },
   activity: { running: false, suspensions: new Set<string>() },
   nativeLoad: vi.fn(async () => {}),
+  refreshSessions: vi.fn(),
   invalidate: vi.fn(),
   runtimeOptions: {
     current: undefined as Parameters<typeof createRuntimeFactory>[0] | undefined,
@@ -191,6 +193,7 @@ vi.mock('../agent/agentService', () => ({
       resume()
     }
     current = vi.fn(() => ({ conversation: { workspaceRoot: '/notes' } }))
+    refreshSessions = refreshSessions
     maintainHistory = historyMaintenance
   },
 }))
@@ -410,6 +413,7 @@ it.each(['model', 'thought_level'] as const)(
     })
     expect(result.success).toBe(true)
     expect(nativeLoad).toHaveBeenCalledWith('codex', { category, value: 'fixture-option' })
+    expect(refreshSessions).toHaveBeenCalledOnce()
     expect(suspend).not.toHaveBeenCalled()
     expect(activity.suspensions.size).toBe(0)
   },
