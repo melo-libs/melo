@@ -39,7 +39,7 @@ function serviceFor(store: ConversationStore, undo = vi.fn<(id: string) => Promi
   return new AgentService(
     store,
     new MemoryService('/unused'),
-    async () => ({ prompt: async () => {}, close: async () => {} }),
+    async () => ({ prompt: async () => {}, close: async () => {}, closed: false }),
     () => {},
     new Set(),
     async (id, conversation, root) => {

@@ -25,7 +25,7 @@ beforeEach(async () => {
   })
   factory = vi.fn(async (value) => {
     request = value
-    return { prompt, close: vi.fn() }
+    return { prompt, close: vi.fn(async () => {}), closed: false }
   })
   service = new AgentService(store, memory, factory, () => {})
 })
@@ -265,7 +265,8 @@ describe('AgentService lifecycle', () => {
     await vi.waitFor(() => expect(view.status).toBe('idle'))
     expect(view.permission).toBeNull()
     prompt.mockImplementationOnce(async (text) => {
-      expect(text).toContain('I suggest Reference/report.pdf')
+      // The kept session already holds the suggestion; only the new question travels.
+      expect(text).not.toContain('I suggest Reference/report.pdf')
       expect(text).toContain('Why Reference?')
       request.onEvent({
         type: 'text',
@@ -280,6 +281,7 @@ describe('AgentService lifecycle', () => {
     expect(
       store.messages(view.conversation.id).filter((message) => message.role === 'assistant'),
     ).toHaveLength(2)
+    expect(factory).toHaveBeenCalledOnce()
   })
   it('keeps window suspension when a workspace refresh resumes its own scope', async () => {
     const view = service.create(root, 'codex')
@@ -327,13 +329,14 @@ describe('AgentService lifecycle', () => {
     expect(prompt.mock.calls[1][0]).toContain('Prefer short answers.')
     expect(view.conversation.provider).toBe('codex')
   })
-  it('persists one timeline while replacing the harness context between turns', async () => {
+  it('persists one timeline while keeping one harness session between turns', async () => {
     const view = service.create(root, 'codex')
     service.send(view.conversation.id, 'First', {})
     await vi.waitFor(() => expect(service.open(view.conversation.id).status).toBe('idle'))
     service.send(view.conversation.id, 'Second', {})
     await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
-    expect(factory).toHaveBeenCalledTimes(2)
+    expect(factory).toHaveBeenCalledOnce()
+    expect(prompt.mock.calls[1][0]).not.toContain('Previous conversation')
     await service.suspend()
     expect(store.messages(view.conversation.id).map((message) => message.content)).toEqual([
       'First',
@@ -505,9 +508,9 @@ it.each(['workspace', 'window', 'configuration'])(
 )
 
 it('records approved changes that finish during cancellation', async () => {
-  prompt.mockImplementationOnce(async () => {
+  prompt.mockImplementationOnce(async (_text: string, signal: AbortSignal) => {
     await new Promise<void>((resolve) =>
-      request.signal.addEventListener(
+      signal.addEventListener(
         'abort',
         () => {
           request.onEvent({
@@ -580,6 +583,7 @@ it('releases pending approvals before draining a failed harness', async () => {
       close: async () => {
         await permission
       },
+      closed: false,
     }
   })
   const view = service.create(root, 'claude')
@@ -598,10 +602,14 @@ it('keeps quotes in history without overriding the active file on follow-ups', a
     selection: 'A passage',
   })
   await vi.waitFor(() => expect(view.status).toBe('idle'))
+  // Replay happens when a new session starts, here after the workspace is reopened.
+  await service.suspend()
+  service.resume()
+  const reopened = service.open(view.conversation.id)
   service.send(view.conversation.id, 'What am I viewing now?', {
     activeFilePath: 'Inbox/report.pdf',
   })
-  await vi.waitFor(() => expect(view.status).toBe('idle'))
+  await vi.waitFor(() => expect(reopened.status).toBe('idle'))
   expect(prompt.mock.calls[1][0]).toContain('Explain this')
   expect(prompt.mock.calls[1][0]).toContain('Answer')
   expect(prompt.mock.calls[1][0]).toContain('Referenced document: Travel.md')
@@ -609,11 +617,12 @@ it('keeps quotes in history without overriding the active file on follow-ups', a
   expect(prompt.mock.calls[1][0]).toContain(
     'editor at send time, relative to workspace: Inbox/report.pdf',
   )
-  expect(view.messages.filter((message) => message.role === 'user').at(-1)?.context).toEqual({
+  expect(reopened.messages.filter((message) => message.role === 'user').at(-1)?.context).toEqual({
     activeFilePath: 'Inbox/report.pdf',
   })
   service.send(view.conversation.id, 'And now?', { activeFilePath: null })
-  await vi.waitFor(() => expect(view.status).toBe('idle'))
+  await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(3))
+  await vi.waitFor(() => expect(reopened.status).toBe('idle'))
   expect(prompt.mock.calls[2][0]).toContain('Editor at send time: no saved workspace file is open.')
   expect(
     store
@@ -870,7 +879,7 @@ it('blocks repeated MCP edits after confirmation is interrupted while keeping re
       }),
     )
     return {
-      prompt: async () => {
+      prompt: async (_text: string, signal: AbortSignal) => {
         await client
           .callTool(
             {
@@ -884,7 +893,7 @@ it('blocks repeated MCP edits after confirmation is interrupted while keeping re
             timedOut = true
           })
         await resume
-        if (request.signal.aborted) return
+        if (signal.aborted) return
         for (const content of ['retry', 'revised retry']) {
           const retry = await client.callTool({
             name: 'melo_edit_document',
@@ -907,6 +916,7 @@ it('blocks repeated MCP edits after confirmation is interrupted while keeping re
         await client.close()
         await tools.close()
       },
+      closed: false,
     }
   })
   const view = service.create(root, 'claude')
@@ -932,4 +942,70 @@ it('blocks repeated MCP edits after confirmation is interrupted while keeping re
   } finally {
     proceed()
   }
+})
+
+describe('kept harness sessions', () => {
+  it('keeps the session after the user stops a turn', async () => {
+    prompt.mockImplementationOnce(
+      (_text: string, signal: AbortSignal) =>
+        new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve())),
+    )
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Long task', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledOnce())
+    await service.cancel(view.conversation.id)
+    const runtime = await factory.mock.results[0].value
+    expect(runtime.close).not.toHaveBeenCalled()
+    service.send(view.conversation.id, 'Continue', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
+    expect(factory).toHaveBeenCalledOnce()
+  })
+
+  it('releases an idle session when another conversation starts one', async () => {
+    const first = service.create(root, 'claude')
+    service.send(first.conversation.id, 'Hello', {})
+    await vi.waitFor(() => expect(first.status).toBe('idle'))
+    const kept = await factory.mock.results[0].value
+    const second = service.create(root, 'claude')
+    service.send(second.conversation.id, 'Hello again', {})
+    await vi.waitFor(() => expect(second.status).toBe('idle'))
+    expect(kept.close).toHaveBeenCalled()
+    expect(factory).toHaveBeenCalledTimes(2)
+    // Coming back starts a new session that is told the conversation so far.
+    service.send(first.conversation.id, 'Back again', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(3))
+    expect(factory).toHaveBeenCalledTimes(3)
+    expect(prompt.mock.calls[2][0]).toContain('Previous conversation')
+  })
+
+  it('starts a new session after the conversation model changes', async () => {
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Hello', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    service.setApiModel(view.conversation.id, 'connection', 'model-b')
+    service.send(view.conversation.id, 'Continue', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
+    expect(factory).toHaveBeenCalledTimes(2)
+    expect((await factory.mock.results[0].value).close).toHaveBeenCalled()
+    expect(prompt.mock.calls[1][0]).toContain('Previous conversation')
+  })
+
+  it('sends memory again only when it changed during a kept session', async () => {
+    await memory.write(root, 'user', 'Prefer short answers.')
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Hello', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    service.send(view.conversation.id, 'Again', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+    await memory.write(root, 'user', 'Prefer English.')
+    service.send(view.conversation.id, 'Once more', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(3))
+    expect(prompt.mock.calls[0][0]).toContain('Prefer short answers.')
+    expect(prompt.mock.calls[1][0]).not.toContain('Prefer short answers.')
+    expect(prompt.mock.calls[2][0]).toContain('Prefer English.')
+    await memory.write(root, 'user', '')
+    service.send(view.conversation.id, 'Forget it', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(4))
+    expect(prompt.mock.calls[3][0]).toContain('(empty: earlier memory was removed)')
+  })
 })

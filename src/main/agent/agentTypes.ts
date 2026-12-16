@@ -16,12 +16,17 @@ export type RuntimeEvent =
       activity?: AgentToolActivity
     }
 
+/** One Harness session, kept for a conversation across turns until it is closed. */
 export interface AgentRuntime {
-  prompt(text: string): Promise<void>
+  /** Aborting the signal asks the Harness to stop this turn; the session stays usable. */
+  prompt(text: string, signal: AbortSignal): Promise<void>
   close(): Promise<void>
+  /** The Harness process went away underneath the session. */
+  readonly closed: boolean
 }
 
 export interface RuntimeRequest {
+  /** Cancels session startup only; each turn passes its own signal to prompt. */
   signal: AbortSignal
   isActive(): boolean
   conversation: AgentConversation

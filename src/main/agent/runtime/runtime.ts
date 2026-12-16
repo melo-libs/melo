@@ -57,6 +57,7 @@ export function toolSubject(
 
 interface Tools {
   config: Extract<McpServer, { type: 'http' }>
+  readonly busy: boolean
   close(): Promise<void>
 }
 
@@ -251,24 +252,35 @@ export function createRuntimeFactory(options: {
       lease = opened
       toolName = opened.toolName
       const active = opened.connection
+      // The session keeps what it was told; storage is introduced with its first turn.
+      let introduced = false
       const runtime: AgentRuntime = {
-        async prompt(text) {
+        async prompt(text, signal) {
           completed = false
           ownedTools.clear()
           toolPresentations.clear()
+          const cancel = () => {
+            active.cancel().catch((error) => console.error('Agent cancel failed', error))
+          }
           try {
-            request.signal.throwIfAborted()
-            if (options.imageDirectory) {
+            signal.throwIfAborted()
+            if (options.imageDirectory && !introduced) {
               const directory = await options.imageDirectory(request.conversation.id)
-              request.signal.throwIfAborted()
+              signal.throwIfAborted()
               text = `Conversation image storage: ${JSON.stringify(directory)}. Put final images generated for this chat here, never in the user's workspace unless they explicitly request saving there. Use a new filename for each image. Display them with ![description](melo-image:${request.conversation.id}/URL_ENCODED_FILENAME), replacing URL_ENCODED_FILENAME with the actual encoded basename. These are chat images, not saved notes. Intermediate scripts and conversions still belong in $TMPDIR. Remote image URLs can be displayed directly without saving a copy. If a chat image has been cleared, do not claim it still exists or silently regenerate it.\n\n${text}`
             }
+            signal.addEventListener('abort', cancel, { once: true })
             const response = await active.prompt([{ type: 'text', text }])
+            introduced = true
             completed = response.stopReason !== 'cancelled'
+            // A Melo tool call outliving a stopped turn would land in the next one; close
+            // the session so the next turn starts clean, as every turn did before.
+            if (!completed && tools.busy) await close()
           } catch (error) {
             // Typed prompt failures also cover auth changes after initialization.
             throw failure(error, configuration, apiKey)
           } finally {
+            signal.removeEventListener('abort', cancel)
             const thought = reasoning.flush()
             if (thought) request.onEvent({ type: 'thought', text: thought })
             const tail = output.flush()
@@ -276,6 +288,9 @@ export function createRuntimeFactory(options: {
           }
         },
         close,
+        get closed() {
+          return !!closing || active.isClosed
+        },
       }
       return runtime
     } catch (error) {

@@ -528,6 +528,7 @@ export function setupAgentIPC(): void {
               ? { category: command.category, value: command.value }
               : undefined,
           )
+          if (command.action === 'native-option') service.refreshSessions()
           result = { setup: await setup(command.provider) }
           break
         case 'select-provider':
