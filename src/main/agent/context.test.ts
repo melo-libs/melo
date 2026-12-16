@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
 import { assembleContext, MAX_CONTEXT_CHARS } from './context'
+import { executionInstructions } from './runtime/executionInstructions'
+
+const system = executionInstructions('/workspace', '/tmp/melo-x')
 
 it('makes newly attached files the default targets and labels the open editor file as background', () => {
   const attachments = [
@@ -22,13 +25,13 @@ it('makes newly attached files the default targets and labels the open editor fi
     'Background editor file at send time (not an attached-file target), relative to workspace: Inbox/The CODE Idea in Melo.md',
   )
   expect(current).not.toContain('File open in the editor at send time')
-  expect(prompt).toContain(
+  expect(system).toContain(
     'A user request explicitly naming another file or referring to a quoted passage or the open editor file overrides that default.',
   )
-  expect(prompt).toContain(
+  expect(system).toContain(
     'If several sources are plausible and the request does not distinguish them, ask which one before changing files.',
   )
-  expect(prompt).toContain('Never edit an unrelated editor file just because it is open.')
+  expect(system).toContain('Never edit an unrelated editor file just because it is open.')
   expect(current).toContain('User request:\n帮我整理这个文件')
 })
 
@@ -50,7 +53,7 @@ it('keeps attachment references in follow-ups without turning the current editor
       },
     ],
   })
-  expect(prompt).toContain('Without new attachments, continue the subject of an ongoing task')
+  expect(system).toContain('Without new attachments, continue the subject of an ongoing task')
   expect(prompt).toContain('csv: Inbox/report.csv')
   expect(prompt).toContain('File open in the editor at send time, relative to workspace: Ideas.md')
 })
@@ -127,7 +130,7 @@ it('keeps recent exchanges across notes with explicit source labels and historic
   expect(prompt).toContain('Referenced document: Work.md')
   expect(prompt).toContain('Earlier travel explanation')
   expect(prompt).toContain('Prefer concise replies.')
-  expect(prompt).toContain('melo_search_history')
+  expect(system).toContain('melo_search_history')
 })
 
 it('keeps reasoning-only assistant messages out of the recent window', () => {
@@ -200,7 +203,7 @@ it('limits recent exchanges and omits raw tool messages', () => {
   expect(prompt).toContain('Recent 7')
 })
 
-it('preserves both file paths and the request when a large selection exhausts the budget', () => {
+it('keeps both file paths, the request and a large selection within the budget', () => {
   const path = 'folder/'.repeat(128) + 'report.md'
   const request = 'Q'.repeat(32000)
   const prompt = assembleContext({
@@ -216,5 +219,17 @@ it('preserves both file paths and the request when a large selection exhausts th
   )
   expect(prompt).toContain(request)
   expect(prompt).toContain('Selected text (context only):\nSSSS')
-  expect(prompt).toContain('[Truncated to fit the context budget.]')
+  expect(prompt).toContain('S'.repeat(24000))
+})
+
+it('puts the standing rules in the system instructions, not in each turn', () => {
+  expect(system).toContain('You are Melo, an assistant for this local knowledge workspace.')
+  expect(system).toContain('/tmp/melo-x')
+  const prompt = assembleContext({
+    text: 'Hi',
+    context: {},
+    history: [],
+    memory: { user: '', workspace: '' },
+  })
+  expect(prompt).toBe('User request:\nHi')
 })
