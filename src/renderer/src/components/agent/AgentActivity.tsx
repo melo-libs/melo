@@ -39,10 +39,16 @@ const isThought = (message: AgentMessage) => message.role === 'assistant' && !!m
 function groupKey(message: AgentMessage) {
   // Reasoning split only by hidden events is still one train of thought.
   if (isThought(message)) return 'thought'
-  if (message.approval || message.toolStatus !== 'completed') return
+  if (message.approval) return
+  const status = message.toolStatus
+  if (status !== 'completed' && status !== 'pending') return
+  const native = !agentTool(message.content)
+  if (native && (message.toolActivity?.kind === 'search' || message.toolActivity?.kind === 'fetch'))
+    return `${status}:${message.toolActivity.kind}`
+  if (status !== 'completed') return
   if (message.content === AGENT_TOOLS.listFiles.name || SEARCH_TOOLS.has(message.content))
     return message.content
-  if (message.toolActivity?.kind === 'read' && !agentTool(message.content)) return 'read'
+  if (native && message.toolActivity?.kind === 'read') return 'read'
   return message.content === AGENT_TOOLS.readDocument.name ? 'read' : undefined
 }
 
@@ -70,52 +76,78 @@ function groupSteps(messages: AgentMessage[]) {
   return groups
 }
 
+type Translate = ReturnType<typeof useTranslation>['t']
+
+function toolLabel(message: AgentMessage, t: Translate) {
+  return agentTool(message.content) || message.content === 'network_fallback'
+    ? t(`agent.tools.${message.content}`)
+    : t(`agent.activityKinds.${message.toolActivity?.kind ?? 'other'}`)
+}
+
+/** The step in the user's terms: a verb and what it acted on, falling back to the tool's name. */
+function describeStep(message: AgentMessage, t: Translate): { verb: string; object?: string } {
+  const { target, detail, kind } = message.toolActivity ?? {}
+  const native = !agentTool(message.content)
+  if (kind === 'read' && target && native)
+    return { verb: t('agent.activityVerbs.read'), object: fileName(target) }
+  if (message.content === AGENT_TOOLS.listFiles.name && target)
+    return {
+      verb: t('agent.activityVerbs.browse'),
+      // Folders keep their path: "融资" alone does not say where it lives.
+      object: target === WORKSPACE_ROOT_TARGET ? t('agent.workspaceRoot') : target,
+    }
+  if ((SEARCH_TOOLS.has(message.content) || (kind === 'search' && native)) && detail)
+    return { verb: t('agent.activityVerbs.search'), object: `“${detail}”` }
+  if (kind === 'fetch' && native && detail)
+    return { verb: t('agent.activityVerbs.fetch'), object: detail }
+  // Without a stated purpose (Codex, older records) the command itself is the best object.
+  if (kind === 'execute' && (detail || message.content))
+    return {
+      verb: t('agent.activityVerbs.execute'),
+      object: detail ?? message.content.split('\n')[0],
+    }
+  return { verb: toolLabel(message, t), object: target && fileName(target) }
+}
+
+const isActivityTool = (message: AgentMessage) =>
+  message.role === 'tool' &&
+  !message.plan &&
+  !message.approval &&
+  !message.stopped &&
+  !message.change &&
+  !message.receipt &&
+  !message.filing
+
+/** Live status for the composer-anchored run bar: what the agent is doing right now. */
+export function liveActivityStatus(messages: AgentMessage[], t: Translate): string | undefined {
+  const last = messages.findLast(
+    (message) => isActivityTool(message) || message.role === 'assistant',
+  )
+  if (last && isThought(last) && !last.content) return t('agent.thinking')
+  const current = messages.findLast(
+    (message) => isActivityTool(message) && message.toolStatus === 'pending',
+  )
+  if (!current) return undefined
+  const { verb, object } = describeStep(current, t)
+  return [verb, object].filter(Boolean).join(' ')
+}
+
 export function AgentActivity({
   messages,
   active,
-  waiting = false,
   stepsDone,
 }: {
   messages: AgentMessage[]
   active: boolean
-  /** The run is paused on a confirmation card below the trace. */
-  waiting?: boolean
   /** Plan steps all finished in this turn; the summary says so instead of a row of its own. */
   stepsDone?: number
 }) {
   const { t } = useTranslation()
-  // Follows the run: open while the agent works, folds to one summary line when it finishes.
-  const [open, setOpen] = useState(active)
-  useEffect(() => setOpen(active), [active])
-  const label = (message: AgentMessage) =>
-    agentTool(message.content) || message.content === 'network_fallback'
-      ? t(`agent.tools.${message.content}`)
-      : t(`agent.activityKinds.${message.toolActivity?.kind ?? 'other'}`)
-  /** The step in the user's terms: a verb and what it acted on, falling back to the tool's name. */
-  const describe = (message: AgentMessage): { verb: string; object?: string } => {
-    const { target, detail } = message.toolActivity ?? {}
-    if (message.toolActivity?.kind === 'read' && target && !agentTool(message.content))
-      return { verb: t('agent.activityVerbs.read'), object: fileName(target) }
-    if (message.content === AGENT_TOOLS.listFiles.name && target)
-      return {
-        verb: t('agent.activityVerbs.browse'),
-        // Folders keep their path: "融资" alone does not say where it lives.
-        object: target === WORKSPACE_ROOT_TARGET ? t('agent.workspaceRoot') : target,
-      }
-    if (SEARCH_TOOLS.has(message.content) && detail)
-      return { verb: t('agent.activityVerbs.search'), object: `“${detail}”` }
-    // Without a stated purpose (Codex, older records) the command itself is the best object.
-    if (message.toolActivity?.kind === 'execute' && (detail || message.content))
-      return {
-        verb: t('agent.activityVerbs.execute'),
-        object: detail ?? message.content.split('\n')[0],
-      }
-    return { verb: label(message), object: target && fileName(target) }
-  }
-  const headline = (message: AgentMessage) => {
-    const { verb, object } = describe(message)
-    return [verb, object].filter(Boolean).join(' ')
-  }
+  // Keeps the viewport quiet during long runs; users can expand the trace on demand.
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!active) setOpen(false)
+  }, [active])
   const last = messages.at(-1)
   // Streaming reasoning with nothing said yet: the model is thinking right now.
   const thinking = active && last && isThought(last) && !last.content
@@ -147,25 +179,21 @@ export function AgentActivity({
     ...(stepsDone ? [t('agent.activitySummary.steps', { count: stepsDone })] : []),
     ...(failed ? [t('agent.activitySummary.failed', { count: failed })] : []),
   ].join(separator)
+  // During a run the bottom status bar owns live progress; this header stays a quiet trace toggle.
+  const header = active
+    ? steps.length
+      ? t('agent.activityStepCount', { count: steps.length })
+      : t('agent.activityDetails')
+    : folded
   return (
     <div className="agent-activity" data-active={active || undefined}>
       <button
         className="agent-activity-head"
         aria-expanded={open}
-        title={active ? undefined : counted.join(separator) || undefined}
+        title={counted.join(separator) || undefined}
         onClick={() => setOpen(!open)}
       >
-        <span role="status" className={active && !waiting ? 'agent-shimmer' : undefined}>
-          {active
-            ? waiting
-              ? t('agent.waitingForYou')
-              : thinking
-                ? t('agent.thinking')
-                : current
-                  ? headline(current)
-                  : t('agent.activityWorking')
-            : folded}
-        </span>
+        <span className="agent-activity-label">{header}</span>
         <Icon name="chev" size={12} />
       </button>
       {/* Kept mounted while folded so command details stay in the transcript. */}
@@ -185,13 +213,14 @@ export function AgentActivity({
             )
           }
           const approval = message.approval
-          const { verb, object } = describe(message)
-          const objects =
-            group.length > 1
-              ? group.map((step) => describe(step).object ?? '').filter(Boolean)
-              : object
-                ? [object]
-                : []
+          const described = group.map((step) => describeStep(step, t))
+          const lead = described.find((item) => item.object) ?? described[0]
+          const objects = [...new Set(described.map((item) => item.object ?? '').filter(Boolean))]
+          const showRepeatCount =
+            !approval &&
+            group.length > 1 &&
+            (objects.length === 0 || (summaryKind(message) === 'search' && group.length > 2))
+          const isCurrent = group.some((step) => step === current)
           const row = (
             <>
               <span className="agent-tool-label">
@@ -199,14 +228,23 @@ export function AgentActivity({
                   ? t(
                       `agent.nativeApproval.${approval.status === 'pending' ? 'expired' : approval.status}`,
                     )
-                  : verb}
+                  : lead.verb}
               </span>
               {objects.length > 0 && (
                 <span
                   className="agent-tool-target"
-                  title={group.length > 1 ? objects.join('\n') : message.toolActivity?.target}
+                  title={
+                    group.length > 1
+                      ? objects.join('\n')
+                      : (message.toolActivity?.target ?? message.toolActivity?.detail)
+                  }
                 >
                   {objects.join(t('agent.activitySummary.separator'))}
+                </span>
+              )}
+              {showRepeatCount && (
+                <span className="agent-tool-note">
+                  {t('agent.activityRepeatCount', { count: group.length })}
                 </span>
               )}
               {!approval && message.toolStatus === 'failed' && (
@@ -224,22 +262,32 @@ export function AgentActivity({
           // Melo tools are fully described by their label; anything else (shell commands,
           // provider tools) keeps its raw text one click away.
           const raw =
-            !approval &&
-            !agentTool(message.content) &&
-            message.content !== 'network_fallback' &&
-            message.content
+            !approval && !agentTool(message.content) && message.content !== 'network_fallback'
+              ? group.length > 1
+                ? [
+                    ...new Set(
+                      group
+                        .map(
+                          (step) =>
+                            step.toolActivity?.detail ?? step.toolActivity?.target ?? step.content,
+                        )
+                        .filter(Boolean),
+                    ),
+                  ].join('\n') || message.content
+                : message.content
+              : undefined
           return native || raw ? (
             <details
               className="agent-tool"
               key={message.id}
               data-status={message.toolStatus}
-              data-current={message === current || undefined}
+              data-current={isCurrent || undefined}
             >
               <summary>{row}</summary>
               {native ? (
                 <NativePermissionDetail detail={native.detail} access={native.access} expanded />
               ) : (
-                <pre>{message.content}</pre>
+                <pre>{raw}</pre>
               )}
             </details>
           ) : (
@@ -247,7 +295,7 @@ export function AgentActivity({
               className="agent-tool"
               key={message.id}
               data-status={message.toolStatus}
-              data-current={message === current || undefined}
+              data-current={isCurrent || undefined}
             >
               {row}
             </div>

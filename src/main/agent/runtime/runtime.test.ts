@@ -473,6 +473,65 @@ it('names what a step acted on in the user’s terms', () => {
       'execute',
     ),
   ).toEqual({ detail: 'List files' })
+  // Native web/code search and web fetch extract subjects from raw input or title.
+  expect(toolSubject({ query: 'multica pricing' }, 'claude', undefined, 'search')).toEqual({
+    detail: 'multica pricing',
+  })
+  expect(toolSubject({ pattern: 'AgentActivity' }, 'claude', undefined, 'search')).toEqual({
+    detail: 'AgentActivity',
+  })
+  expect(
+    toolSubject(
+      { query: null, action: { type: 'search', query: 'multica', queries: null, url: null } },
+      'codex',
+      undefined,
+      'search',
+    ),
+  ).toEqual({ detail: 'multica' })
+  expect(
+    toolSubject({ action: 'search', query: 'multica revenue' }, 'codex', undefined, 'search'),
+  ).toEqual({ detail: 'multica revenue' })
+  expect(
+    toolSubject(
+      { action: { type: 'search', queries: ['multica', 'multica pricing'] } },
+      'codex',
+      undefined,
+      'search',
+    ),
+  ).toEqual({ detail: 'multica, multica pricing' })
+  expect(
+    toolSubject(
+      { action: { type: 'open_page', url: 'https://www.multica.ai/pricing?ref=nav' } },
+      'codex',
+      undefined,
+      'search',
+    ),
+  ).toEqual({ detail: 'multica.ai/pricing' })
+  expect(toolSubject({}, 'codex', undefined, 'search', 'Search: "multica"')).toEqual({
+    detail: 'multica',
+  })
+  expect(toolSubject({}, 'codex', undefined, 'search', 'Search for multica')).toEqual({
+    detail: 'multica',
+  })
+  expect(toolSubject({}, 'codex', undefined, 'search', 'Search')).toEqual({})
+  expect(
+    toolSubject({ url: 'https://www.multica.ai/docs?tab=api' }, 'claude', undefined, 'fetch'),
+  ).toEqual({ detail: 'multica.ai/docs' })
+  expect(toolSubject({ url: 'file:///etc/passwd' }, 'claude', undefined, 'fetch')).toEqual({})
+  expect(toolSubject({}, 'codex', undefined, 'fetch', 'Fetch https://multica.ai/')).toEqual({
+    detail: 'multica.ai',
+  })
+  // Claude ACP sends WebSearch with kind="fetch" and a query input.
+  expect(
+    toolSubject(
+      { query: 'multica product' },
+      'claude',
+      undefined,
+      'fetch',
+      'Search "multica product"',
+    ),
+  ).toEqual({ kind: 'search', detail: 'multica product' })
+  expect(toolSubject({}, 'claude', undefined, 'fetch', 'Web search')).toEqual({ kind: 'search' })
   // A command without a stated purpose and an unrelated tool add nothing.
   expect(toolSubject({ command: 'ls' }, 'codex', undefined, 'execute')).toEqual({})
   expect(toolSubject({ file_path: 'a.md' }, 'claude', undefined, 'read')).toEqual({})

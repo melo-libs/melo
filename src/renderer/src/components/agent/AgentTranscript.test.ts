@@ -8,7 +8,7 @@ import { AgentFilingResult } from './AgentFilingResult'
 import { AgentTranscript } from './AgentTranscript'
 import { AgentReceipt } from './AgentReceipt'
 import { AgentPermission } from './AgentPermission'
-import { AgentActivity } from './AgentActivity'
+import { AgentActivity, liveActivityStatus } from './AgentActivity'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -58,7 +58,8 @@ it('keeps native activity and resolved permissions compact while retaining comma
     }),
   )
   const head = activity.slice(0, activity.indexOf('</button>'))
-  expect(head).toContain('agent.activityKinds.other')
+  expect(head).toContain('agent.activityStepCount')
+  expect(head).not.toContain('agent-shimmer')
   expect(head).not.toContain('pdftotext')
   expect(activity).toContain('pdftotext')
   for (const status of ['pending', 'allowed', 'declined', 'expired'] as const) {
@@ -141,7 +142,8 @@ it('keeps a failed attempt in details without presenting it as the task result',
     )
   const html = render(true)
   const summary = html.slice(0, html.indexOf('</button>'))
-  expect(summary).toContain('agent.activityKinds.other')
+  expect(summary).toContain('agent.activityStepCount')
+  expect(summary).not.toContain('agent-shimmer')
   expect(summary).not.toContain('Failed')
   expect(summary).not.toContain('completed')
   expect(html).toContain('agent.activityAttemptFailed')
@@ -773,6 +775,195 @@ it('describes steps by what they acted on and merges back-to-back browsing', () 
   expect(html.match(/agent\.activityVerbs\.browse/g)).toHaveLength(1)
   expect(html).toContain('agent.workspaceRoot')
   expect(html).toContain('Projects/融资')
+})
+
+it('folds live activity by default and merges repeated native searches and fetches', () => {
+  const html = renderToStaticMarkup(
+    createElement(AgentActivity, {
+      active: true,
+      messages: [
+        {
+          id: 's1',
+          role: 'tool',
+          content: 'Search: multica',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'search', detail: 'multica' },
+          createdAt: 1,
+        },
+        {
+          id: 's2',
+          role: 'tool',
+          content: 'Search: multica',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'search', detail: 'multica' },
+          createdAt: 2,
+        },
+        {
+          id: 's3',
+          role: 'tool',
+          content: 'Search: multica pricing',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'search', detail: 'multica pricing' },
+          createdAt: 3,
+        },
+        {
+          id: 'f1',
+          role: 'tool',
+          content: 'Fetch https://multica.ai/pricing',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'fetch', detail: 'multica.ai/pricing' },
+          createdAt: 4,
+        },
+        {
+          id: 's4',
+          role: 'tool',
+          content: 'Search: multica competitors',
+          toolStatus: 'pending',
+          toolActivity: { kind: 'search', detail: 'multica competitors' },
+          createdAt: 5,
+        },
+      ],
+    }),
+  )
+  const head = html.slice(0, html.indexOf('</button>'))
+  const trace = html.slice(html.indexOf('agent-activity-trace'))
+  // Default collapsed while active; header stays a quiet step counter while the bottom bar owns live status.
+  expect(head).toContain('aria-expanded="false"')
+  expect(html).toContain('class="agent-activity-trace" hidden=""')
+  expect(head).toContain('agent.activityStepCount')
+  expect(head).not.toContain('agent-shimmer')
+  // Live status for the bottom bar tracks the active search, thinking, or clears once tools finish.
+  const identity = ((key: string) => key) as Parameters<typeof liveActivityStatus>[1]
+  expect(
+    liveActivityStatus(
+      [
+        {
+          id: 's4',
+          role: 'tool',
+          content: 'Search: multica competitors',
+          toolStatus: 'pending',
+          toolActivity: { kind: 'search', detail: 'multica competitors' },
+          createdAt: 5,
+        },
+      ],
+      identity,
+    ),
+  ).toBe('agent.activityVerbs.search “multica competitors”')
+  expect(
+    liveActivityStatus(
+      [
+        {
+          id: 't1',
+          role: 'assistant',
+          content: '',
+          thought: { text: 'Checking pricing', durationMs: 100 },
+          createdAt: 6,
+        },
+        {
+          id: 'p1',
+          role: 'tool',
+          content: '',
+          plan: [{ content: 'Check pricing', status: 'in_progress' }],
+          createdAt: 7,
+        },
+      ],
+      identity,
+    ),
+  ).toBe('agent.thinking')
+  expect(
+    liveActivityStatus(
+      [
+        {
+          id: 's1',
+          role: 'tool',
+          content: 'Search: multica',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'search', detail: 'multica' },
+          createdAt: 1,
+        },
+        { id: 'reply', role: 'assistant', content: 'Multica pricing...', createdAt: 2 },
+      ],
+      identity,
+    ),
+  ).toBeUndefined()
+  // Completed searches merge into one row with deduplicated queries and a repeat count.
+  expect(trace.match(/agent\.activityVerbs\.search/g)).toHaveLength(2)
+  expect(trace).toContain('agent.activityRepeatCount')
+  expect(trace).toContain('>“multica”agent.activitySummary.separator“multica pricing”</span>')
+  expect(trace).toContain('agent.activityVerbs.fetch')
+  expect(trace).toContain('multica.ai/pricing')
+
+  // Bare native searches without extracted queries still merge into one counted row.
+  const bare = renderToStaticMarkup(
+    createElement(AgentActivity, {
+      active: false,
+      messages: [1, 2, 3, 4].map((index) => ({
+        id: `bare-${index}`,
+        role: 'tool' as const,
+        content: 'Search',
+        toolStatus: 'completed' as const,
+        toolActivity: { kind: 'search' as const },
+        createdAt: index,
+      })),
+    }),
+  )
+  const bareTrace = bare.slice(bare.indexOf('agent-activity-trace'))
+  expect(bareTrace.match(/agent\.activityKinds\.search/g)).toHaveLength(1)
+  expect(bareTrace).toContain('agent.activityRepeatCount')
+
+  // Reading multiple distinct files does not append "N times", and a group uses the verb of its described items.
+  const mixed = renderToStaticMarkup(
+    createElement(AgentActivity, {
+      active: false,
+      messages: [
+        {
+          id: 'r1',
+          role: 'tool',
+          content: 'Read a.md',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'read', target: '/notes/a.md' },
+          createdAt: 1,
+        },
+        {
+          id: 'r2',
+          role: 'tool',
+          content: 'Read b.md',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'read', target: '/notes/b.md' },
+          createdAt: 2,
+        },
+        {
+          id: 'r3',
+          role: 'tool',
+          content: 'Read c.md',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'read', target: '/notes/c.md' },
+          createdAt: 3,
+        },
+        {
+          id: 'f-bare',
+          role: 'tool',
+          content: 'Fetch',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'fetch' },
+          createdAt: 4,
+        },
+        {
+          id: 'f-url',
+          role: 'tool',
+          content: 'Fetch https://multica.ai',
+          toolStatus: 'completed',
+          toolActivity: { kind: 'fetch', detail: 'multica.ai' },
+          createdAt: 5,
+        },
+      ],
+    }),
+  )
+  const mixedTrace = mixed.slice(mixed.indexOf('agent-activity-trace'))
+  expect(mixedTrace).not.toContain('agent.activityRepeatCount')
+  expect(mixedTrace).toContain('agent.activityVerbs.fetch')
+  expect(mixedTrace).not.toContain('agent.activityKinds.fetch')
+  expect(mixedTrace).toContain('title="multica.ai"')
 })
 
 const transcript = (messages: AgentHistoryMessage[]) =>

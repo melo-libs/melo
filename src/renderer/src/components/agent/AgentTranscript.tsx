@@ -160,11 +160,6 @@ export function AgentTranscript({
                     messages={process}
                     active={live}
                     stepsDone={stepsDone}
-                    waiting={group.some(
-                      (item) =>
-                        item.approval?.status === 'pending' &&
-                        item.approval.id === activePermission,
-                    )}
                   />
                 )
                 if (activity.includes(message)) return block || null
