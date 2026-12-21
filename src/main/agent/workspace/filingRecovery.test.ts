@@ -44,7 +44,7 @@ beforeEach(async () => {
   service = new AgentService(
     store,
     new MemoryService(directory),
-    async () => ({ prompt: async () => {}, close: async () => {} }),
+    async () => ({ prompt: async () => {}, close: async () => {}, closed: false }),
     () => {},
     new Set(),
     async (id, owner, workspace) => {

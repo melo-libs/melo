@@ -670,7 +670,7 @@
   &[aria-expanded='true'] > svg:last-child {
     transform: rotate(90deg);
   }
-  > span {
+  > .agent-activity-label {
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
@@ -771,7 +771,7 @@ details.agent-tool {
   }
 }
 // English labels and summaries are joined lowercase clauses ("searched once, ran 2 commands"); whichever comes first leads.
-.agent-activity-head > [role='status']::first-letter {
+.agent-activity-head > .agent-activity-label::first-letter {
   text-transform: uppercase;
 }
 .agent-tool-label {

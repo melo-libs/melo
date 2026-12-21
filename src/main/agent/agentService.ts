@@ -31,7 +31,14 @@ interface LiveConversation {
   dirtyMessages: Set<string>
   publication: ReturnType<typeof setTimeout> | null
   turnId: string
+  /** Memory as the current session last saw it; sent again only when it changes. */
+  memorySeen: string | null
+  /** The conversation's model changed; its next turn starts a new session. */
+  stale: boolean
 }
+
+// How long a stopped turn may take to wind down before its session is closed instead.
+const CANCEL_GRACE_MS = 5_000
 
 export class AgentService {
   private readonly live = new Map<string, LiveConversation>()
@@ -108,6 +115,8 @@ export class AgentService {
         dirtyMessages: new Set(),
         publication: null,
         turnId: '',
+        memorySeen: null,
+        stale: false,
       }
       this.live.set(id, live)
     }
@@ -129,7 +138,8 @@ export class AgentService {
 
   async prepare(id: string): Promise<void> {
     this.assertAvailable()
-    if (this.running) return
+    // A session kept for any conversation holds the one Harness process.
+    if (this.running || [...this.live.values()].some((live) => live.runtime)) return
     const view = this.open(id)
     await this.createRuntime.prepare?.(view.conversation)
   }
@@ -147,6 +157,11 @@ export class AgentService {
     return live.view
   }
 
+  /** Harness preferences changed; every kept session restarts on its next turn. */
+  refreshSessions(): void {
+    for (const live of this.live.values()) live.stale = true
+  }
+
   setApiModel(id: string, connection: string, model: string | null): AgentView {
     this.assertAvailable()
     const view = this.open(id)
@@ -158,6 +173,7 @@ export class AgentService {
     }
     this.store.save(conversation, [])
     view.conversation = conversation
+    this.live.get(id)!.stale = true
     this.publish(structuredClone(view))
     return view
   }
@@ -175,7 +191,8 @@ export class AgentService {
     live.turnId = randomUUID()
     live.view.completedTurn = undefined
     live.view.error = null
-    live.view.status = live.runtime ? 'running' : 'connecting'
+    live.view.status =
+      live.runtime && !live.runtime.closed && !live.stale ? 'running' : 'connecting'
     const submittedContext = structuredClone(context)
     live.view.messages.push({
       id: randomUUID(),
@@ -253,6 +270,46 @@ export class AgentService {
     }
   }
 
+  private async startSession(live: LiveConversation, turn: AbortController): Promise<void> {
+    await live.runtime?.close()
+    live.runtime = null
+    live.stale = false
+    live.memorySeen = null
+    // One Harness process serves every conversation; release sessions others keep idle.
+    for (const other of this.live.values()) {
+      if (other === live || !other.runtime || other.turn) continue
+      const runtime = other.runtime
+      other.runtime = null
+      // Another conversation's cleanup must not fail this turn; a failed release
+      // already discards the Harness process, and this turn starts a new one.
+      await runtime.close().catch((error) => console.error('Harness session release failed', error))
+    }
+    const startup = new AbortController()
+    const abort = () => startup.abort()
+    turn.signal.addEventListener('abort', abort, { once: true })
+    try {
+      live.runtime = await this.createRuntime({
+        signal: startup.signal,
+        isActive: () => this.suspensions.size === 0 && !!live.turn && !live.turn.signal.aborted,
+        conversation: live.view.conversation,
+        onEvent: (event) => {
+          if (
+            live.turn &&
+            (!live.turn.signal.aborted || event.type === 'change' || event.type === 'filing')
+          )
+            this.onEvent(live, event)
+        },
+        authorize: (operation, signal) => this.authorize(live, operation, signal),
+      })
+    } finally {
+      turn.signal.removeEventListener('abort', abort)
+    }
+    if (turn.signal.aborted) {
+      await live.runtime.close()
+      live.runtime = null
+    }
+  }
+
   private async run(
     live: LiveConversation,
     text: string,
@@ -265,27 +322,28 @@ export class AgentService {
       await this.receiveAttachments(live, submitted, turn.signal)
       const memory = await this.memory.read(live.view.conversation.workspaceRoot)
       if (turn.signal.aborted) return
-      live.runtime ??= await this.createRuntime({
-        signal: turn.signal,
-        isActive: () => this.suspensions.size === 0 && !!live.turn && !live.turn.signal.aborted,
-        conversation: live.view.conversation,
-        onEvent: (event) => {
-          if (
-            live.turn &&
-            (!live.turn.signal.aborted || event.type === 'change' || event.type === 'filing')
-          )
-            this.onEvent(live, event)
-        },
-        authorize: (operation, signal) => this.authorize(live, operation, signal),
-      })
-      if (turn.signal.aborted) {
-        await live.runtime.close()
-        live.runtime = null
-        return
-      }
+      // A conversation keeps its Harness session across turns, so the model remembers
+      // what it read. Only a new session needs the conversation replayed to it.
+      const fresh = !live.runtime || live.runtime.closed || live.stale
+      if (fresh) await this.startSession(live, turn)
+      if (turn.signal.aborted || !live.runtime) return
       live.view.status = 'running'
       this.emit(live)
-      await live.runtime.prompt(assembleContext({ text, context, history, memory }))
+      const memorySeen = JSON.stringify(memory)
+      const sendMemory = fresh || memorySeen !== live.memorySeen
+      const prompt = assembleContext({
+        text,
+        context,
+        history,
+        memory: sendMemory ? memory : null,
+        fresh,
+      })
+      // Memory squeezed out by a large request has not reached the session yet.
+      if (sendMemory)
+        live.memorySeen = [memory.user, memory.workspace].every((part) => prompt.includes(part))
+          ? memorySeen
+          : null
+      await live.runtime.prompt(prompt, turn.signal)
       if (!turn.signal.aborted) live.view.completedTurn = live.turnId
     } catch (error) {
       if (!turn.signal.aborted) {
@@ -325,9 +383,12 @@ export class AgentService {
       }
       turn.abort()
       try {
-        await live.runtime?.close()
+        // The session outlives the turn unless the turn failed and closed it above.
+        if (live.runtime?.closed) {
+          await live.runtime.close()
+          live.runtime = null
+        }
       } finally {
-        live.runtime = null
         live.turn = null
         live.view.allowChanges = false
         if (live.view.status !== 'error') live.view.status = 'idle'
@@ -542,9 +603,8 @@ export class AgentService {
     live.view.status = 'running'
     this.emit(live)
     const operation = async () => {
-      // The harness cached file context is stale after undo.
-      await live.runtime?.close()
-      live.runtime = null
+      // The session keeps running across an undo; the next turn carries the recorded
+      // outcome, and the rules tell the model to re-read files before relying on them.
       for (const change of [...changes].reverse()) {
         // Even an already committed inverse may still need registry reconciliation.
         await undo(change.id, id, live.view.conversation.workspaceRoot)
@@ -579,7 +639,12 @@ export class AgentService {
     return live.view
   }
 
-  async cancel(id: string, approvalStatus: 'cancelled' | 'expired' = 'cancelled'): Promise<void> {
+  /** Keeping the session suits a user's stop; shutdown paths stop at once. */
+  async cancel(
+    id: string,
+    approvalStatus: 'cancelled' | 'expired' = 'cancelled',
+    keepSession = true,
+  ): Promise<void> {
     const live = this.live.get(id)
     if (!live) return
     if (!live.turn) {
@@ -588,16 +653,27 @@ export class AgentService {
     }
     live.permission?.(approvalStatus)
     live.turn.abort()
-    // Interrupt the owned process rather than waiting indefinitely for an agent
-    // that ignores cooperative session/cancel. Conversation data stays in Melo.
-    await live.runtime?.close()
-    live.runtime = null
+    // Aborting asks the Harness to stop and keeps the session. An agent that ignores
+    // cooperative session/cancel gets its session closed; conversation data stays in Melo.
+    const completion = live.completion
+    let grace: ReturnType<typeof setTimeout> | undefined
+    const stopped =
+      keepSession &&
+      (await Promise.race([
+        completion?.then(() => true),
+        new Promise<boolean>((resolve) => (grace = setTimeout(resolve, CANCEL_GRACE_MS, false))),
+      ]))
+    clearTimeout(grace)
+    if (!stopped) {
+      await live.runtime?.close()
+      live.runtime = null
+    }
     await live.completion
   }
 
   async suspend(reason = 'workspace'): Promise<void> {
     this.suspensions.add(reason)
-    await Promise.all([...this.live.keys()].map((id) => this.cancel(id, 'expired')))
+    await Promise.all([...this.live.keys()].map((id) => this.cancel(id, 'expired', false)))
     await Promise.all(
       [...this.live.values()].map(async (live) => {
         await live.runtime?.close()

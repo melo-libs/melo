@@ -22,6 +22,7 @@ import { useAgentAccounts } from './useAgentAccounts'
 import { AgentWelcome } from './AgentWelcome'
 import { AgentEntry } from './AgentEntry'
 import { AgentTranscript } from './AgentTranscript'
+import { liveActivityStatus } from './AgentActivity'
 import { AgentElapsed, AgentLoader } from './AgentRunStatus'
 import { AgentSearch } from './AgentSearch'
 import { AgentComposer } from './AgentComposer'
@@ -129,22 +130,23 @@ export const AgentWindow = ({
     headerIdle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const messages = useAtomValue(agentMessagesAtom)
   const turnStart = view?.messages.map((message) => message.role).lastIndexOf('user') ?? -1
-  const planMessage = view?.messages
-    .slice(turnStart + 1)
-    .filter((message) => message.plan)
-    .at(-1)
+  const turnMessages = view?.messages.slice(turnStart + 1) ?? []
+  const planMessage = turnMessages.filter((message) => message.plan).at(-1)
   const turnAt = view?.messages[turnStart]?.createdAt
   const plan = planMessage?.plan,
     inProgress = plan?.findIndex((entry) => entry.status === 'in_progress') ?? -1
   const step =
     inProgress >= 0 ? inProgress : (plan?.findIndex((entry) => entry.status === 'pending') ?? -1)
-  const status = t(
-    view?.permission
-      ? 'agent.waitingForYou'
-      : view?.messages[turnStart]?.context?.attachments?.length
-        ? 'agent.processingFiles'
-        : 'agent.working',
-  )
+  const liveStep = running && !view?.permission ? liveActivityStatus(turnMessages, t) : undefined
+  const status =
+    liveStep ??
+    t(
+      view?.permission
+        ? 'agent.waitingForYou'
+        : view?.messages[turnStart]?.context?.attachments?.length
+          ? 'agent.processingFiles'
+          : 'agent.working',
+    )
   const progress =
     plan && step >= 0 && !busy
       ? t('agent.stepProgress', { step: step + 1, total: plan.length, status })
@@ -541,7 +543,9 @@ export const AgentWindow = ({
                   {progress}
                 </button>
               ) : (
-                <span className="agent-shimmer">{progress}</span>
+                <span className="agent-shimmer" title={progress}>
+                  {progress}
+                </span>
               )}
               {turnAt !== undefined && <AgentElapsed since={turnAt} />}
             </div>

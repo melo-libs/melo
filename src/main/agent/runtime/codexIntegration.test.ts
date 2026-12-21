@@ -71,12 +71,16 @@ it.skipIf(process.env.MELO_CODEX_LIVE !== '1')(
       })
       timeout = setTimeout(() => void runtime?.close(), 180_000)
       if (process.env.MELO_CODEX_SMOKE_ONLY === '1') {
-        await runtime.prompt('Reply with the single word READY. Do not call tools.')
+        await runtime.prompt(
+          'Reply with the single word READY. Do not call tools.',
+          new AbortController().signal,
+        )
         expect(answer).toContain('READY')
         return
       }
       await runtime.prompt(
         'Use melo_read_document to read note.md, then melo_edit_document to append the exact line "Melo ACP verified" using its revision. Preserve its existing text. Do not use native file or shell tools. Then briefly confirm completion.',
+        new AbortController().signal,
       )
       expect(reads).toBeGreaterThan(0)
       expect(edits).toBe(1)

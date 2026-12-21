@@ -167,7 +167,7 @@ it.skipIf(process.env.MELO_CLAUDE_API_CHECK !== '1').each([
           if (event.type === 'text') answer += event.text
         },
       })
-      await runtime.prompt('Reply Connected. Do not call tools.')
+      await runtime.prompt('Reply Connected. Do not call tools.', new AbortController().signal)
       expect(answer).toContain('Connected.')
       expect(models.length).toBeGreaterThan(0)
       expect(models.every((value) => value === model)).toBe(true)

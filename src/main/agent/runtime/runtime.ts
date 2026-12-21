@@ -19,6 +19,7 @@ function toolFileTarget(input: unknown): string | undefined {
 }
 
 const DETAIL_LIMIT = 200
+const URL_DETAIL_LIMIT = 64
 const toolArguments = z.object({ arguments: z.record(z.string(), z.unknown()) })
 const listFilesInput = z.object({ directory: z.string() })
 const searchInput = z.object({ query: z.string() })
@@ -30,13 +31,68 @@ const commandInput = z.union([
   })),
 ])
 
+const GENERIC_SEARCH_TITLE = /^(?:(?:web\s*search|search(?:ing)?)(?:\s+for)?|grep|glob)\b[\s:–—-]*/i
+const SURROUNDING_QUOTES = /^[`"“'‘]+|[`"”'’]+$/g
+const URL_IN_TEXT = /https?:\/\/\S+/i
+
+const asRecord = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined
+
+const asText = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() ? value.trim() : undefined
+
+const asTextList = (value: unknown): string | undefined =>
+  Array.isArray(value)
+    ? value
+        .map((item) => (typeof item === 'string' ? item.trim() : ''))
+        .filter(Boolean)
+        .join(', ') || undefined
+    : undefined
+
+function firstText(values: Array<string | undefined>): string | undefined {
+  for (const value of values) {
+    const trimmed = value?.trim()
+    if (trimmed) return trimmed
+  }
+  return undefined
+}
+
+function formatUrlDetail(raw: string): string | undefined {
+  const cleaned = raw.trim().replace(/[),.;]+$/, '')
+  if (!cleaned) return undefined
+  try {
+    const parsed = new URL(cleaned)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return undefined
+    const host = parsed.hostname.replace(/^www\./i, '')
+    if (!host) return undefined
+    const path =
+      parsed.pathname && parsed.pathname !== '/' ? parsed.pathname.replace(/\/+$/, '') : ''
+    const display = `${host}${path}`
+    return display.slice(0, URL_DETAIL_LIMIT)
+  } catch {
+    return undefined
+  }
+}
+
+function searchDetailFromTitle(title?: string): string | undefined {
+  const trimmed = title?.trim()
+  if (!trimmed) return undefined
+  const stripped = trimmed.replace(GENERIC_SEARCH_TITLE, '').replace(SURROUNDING_QUOTES, '').trim()
+  if (!stripped || stripped === '…' || stripped === '...' || stripped.toLowerCase() === 'tool')
+    return undefined
+  return formatUrlDetail(stripped) ?? stripped
+}
+
 /** The object of a step in the user's terms, so the trace says what was browsed, searched or run. */
 export function toolSubject(
   rawInput: unknown,
   provider: AgentConfiguration['provider'],
   owned: AgentToolName | undefined,
   kind: AgentToolActivity['kind'] | undefined,
-): Pick<AgentToolActivity, 'target' | 'detail'> {
+  title?: string,
+): Pick<AgentToolActivity, 'target' | 'detail'> & { kind?: AgentToolActivity['kind'] } {
   // Codex wraps MCP arguments; Claude passes them as the raw input.
   const input =
     owned && provider === 'codex' ? toolArguments.safeParse(rawInput).data?.arguments : rawInput
@@ -48,6 +104,51 @@ export function toolSubject(
     const query = searchInput.safeParse(input).data?.query
     return query ? { detail: query.slice(0, DETAIL_LIMIT) } : {}
   }
+  if (kind === 'search') {
+    // Provider tool inputs often carry nullable Option fields or non-object action tags;
+    // read each field independently so one unrelated value cannot discard the query.
+    const record = asRecord(input)
+    const action = asRecord(record?.action)
+    const query = firstText([
+      asText(record?.query),
+      asText(record?.q),
+      asText(record?.pattern),
+      asTextList(record?.queries),
+      asText(action?.query),
+      asText(action?.pattern),
+      asTextList(action?.queries),
+    ])
+    const url = firstText([asText(record?.url), asText(action?.url)])
+    const detail = query ?? (url ? formatUrlDetail(url) : undefined) ?? searchDetailFromTitle(title)
+    return detail ? { detail: detail.slice(0, DETAIL_LIMIT) } : {}
+  }
+  if (kind === 'fetch') {
+    const record = asRecord(input)
+    const action = asRecord(record?.action)
+    const url = firstText([
+      asText(record?.url),
+      asText(action?.url),
+      title?.match(URL_IN_TEXT)?.[0],
+    ])
+    if (url) {
+      const detail = formatUrlDetail(url)
+      return detail ? { detail } : {}
+    }
+    // Claude ACP reports WebSearch with kind="fetch"; treat query-based web searches as search.
+    const query = firstText([
+      asText(record?.query),
+      asText(record?.q),
+      asTextList(record?.queries),
+      asText(action?.query),
+      asTextList(action?.queries),
+    ])
+    const isSearchTitle = !!title && GENERIC_SEARCH_TITLE.test(title.trim())
+    if (query || isSearchTitle) {
+      const detail = query ?? searchDetailFromTitle(title)
+      return detail ? { kind: 'search', detail: detail.slice(0, DETAIL_LIMIT) } : { kind: 'search' }
+    }
+    return {}
+  }
   if (kind === 'execute') {
     const description = commandInput.safeParse(input).data?.description
     return description ? { detail: description.slice(0, DETAIL_LIMIT) } : {}
@@ -57,6 +158,7 @@ export function toolSubject(
 
 interface Tools {
   config: Extract<McpServer, { type: 'http' }>
+  readonly busy: boolean
   close(): Promise<void>
 }
 
@@ -164,12 +266,16 @@ export function createRuntimeFactory(options: {
         if (owned) ownedTools.set(update.toolCallId, owned)
         const previous = toolPresentations.get(update.toolCallId)
         const title = update.title ? output.sanitize(update.title) : (previous?.title ?? 'Tool')
-        const kind = update.kind ?? previous?.activity?.kind
+        const kind =
+          previous?.activity?.kind === 'search' && update.kind === 'fetch'
+            ? 'search'
+            : (update.kind ?? previous?.activity?.kind)
         const subject = toolSubject(
           update.rawInput,
           configuration.provider,
           ownedTools.get(update.toolCallId),
           kind,
+          update.title ?? undefined,
         )
         const target =
           update.locations?.[0]?.path ??
@@ -177,9 +283,10 @@ export function createRuntimeFactory(options: {
           toolFileTarget(update.rawInput) ??
           previous?.activity?.target
         const detail = subject.detail ?? previous?.activity?.detail
-        const activity = kind
+        const resolvedKind = subject.kind ?? kind
+        const activity = resolvedKind
           ? {
-              kind,
+              kind: resolvedKind,
               ...(target && { target: output.sanitize(target) }),
               ...(detail && { detail: output.sanitize(detail) }),
             }
@@ -251,24 +358,35 @@ export function createRuntimeFactory(options: {
       lease = opened
       toolName = opened.toolName
       const active = opened.connection
+      // The session keeps what it was told; storage is introduced with its first turn.
+      let introduced = false
       const runtime: AgentRuntime = {
-        async prompt(text) {
+        async prompt(text, signal) {
           completed = false
           ownedTools.clear()
           toolPresentations.clear()
+          const cancel = () => {
+            active.cancel().catch((error) => console.error('Agent cancel failed', error))
+          }
           try {
-            request.signal.throwIfAborted()
-            if (options.imageDirectory) {
+            signal.throwIfAborted()
+            if (options.imageDirectory && !introduced) {
               const directory = await options.imageDirectory(request.conversation.id)
-              request.signal.throwIfAborted()
+              signal.throwIfAborted()
               text = `Conversation image storage: ${JSON.stringify(directory)}. Put final images generated for this chat here, never in the user's workspace unless they explicitly request saving there. Use a new filename for each image. Display them with ![description](melo-image:${request.conversation.id}/URL_ENCODED_FILENAME), replacing URL_ENCODED_FILENAME with the actual encoded basename. These are chat images, not saved notes. Intermediate scripts and conversions still belong in $TMPDIR. Remote image URLs can be displayed directly without saving a copy. If a chat image has been cleared, do not claim it still exists or silently regenerate it.\n\n${text}`
             }
+            signal.addEventListener('abort', cancel, { once: true })
             const response = await active.prompt([{ type: 'text', text }])
+            introduced = true
             completed = response.stopReason !== 'cancelled'
+            // A Melo tool call outliving a stopped turn would land in the next one; close
+            // the session so the next turn starts clean, as every turn did before.
+            if (!completed && tools.busy) await close()
           } catch (error) {
             // Typed prompt failures also cover auth changes after initialization.
             throw failure(error, configuration, apiKey)
           } finally {
+            signal.removeEventListener('abort', cancel)
             const thought = reasoning.flush()
             if (thought) request.onEvent({ type: 'thought', text: thought })
             const tail = output.flush()
@@ -276,6 +394,9 @@ export function createRuntimeFactory(options: {
           }
         },
         close,
+        get closed() {
+          return !!closing || active.isClosed
+        },
       }
       return runtime
     } catch (error) {
