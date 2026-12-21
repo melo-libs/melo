@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [2.4.0](https://github.com/melo-libs/melo/compare/v2.3.1...v2.4.0) (2026-12-21)
+
+- Redesigned Agent conversations with calmer typography, a unified harness/model/reasoning picker, queued follow-ups while the assistant is working, and hover copy controls per turn.
+- Added Approval Card confirmations, code-review style edit diff previews (including readable Chinese rewrites), flat file cards for changed and filed notes, and clearer stopped and failed turn states.
+- Kept one Harness session per conversation across turns and moved Melo’s standing rules into system instructions for faster, cleaner follow-ups.
+- Merged model reasoning and tool steps into a folded process trace with grouped, deduplicated search and web fetch steps, and consolidated live run status into the status bar above the composer.
+
 ## [2.3.1](https://github.com/melo-libs/melo/compare/v2.3.0...v2.3.1) (2026-12-01)
 
 - Select folders and files together in the sidebar to move them or send them to the Trash. Press Escape or click empty space below the tree to clear a selection.
