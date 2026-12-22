@@ -1008,4 +1008,66 @@ describe('kept harness sessions', () => {
     await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(4))
     expect(prompt.mock.calls[3][0]).toContain('(empty: earlier memory was removed)')
   })
+
+  it('runs scheduled tasks in an isolated session, auto-approves managed edits, and declines unmanaged native prompts fast', async () => {
+    const decisions: boolean[] = []
+    let authorize!: Parameters<typeof factory>[0]['authorize']
+    factory.mockImplementation(async (request) => {
+      authorize = request.authorize
+      return {
+        prompt: async (text: string) => {
+          prompt(text)
+          if (text.includes('Organize Inbox')) {
+            decisions.push(
+              await authorize({
+                kind: 'create-note',
+                path: 'Digest.md',
+                content: '# Digest',
+              }),
+            )
+            decisions.push(
+              await authorize({
+                kind: 'native',
+                title: 'Run shell command',
+                detail: JSON.stringify({ command: 'rm -rf /tmp/foo' }),
+              }),
+            )
+          }
+          request.onEvent({ type: 'text', text: 'Done.' })
+        },
+        close: vi.fn(async () => {}),
+        closed: false,
+      }
+    })
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Casual chat about coffee', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+    const outcomes: { status: string; error: string | null }[] = []
+    const { triggerMessageId } = service.sendScheduled(
+      view.conversation.id,
+      'Organize Inbox',
+      {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        taskName: 'Daily Inbox Cleanup',
+        trigger: 'scheduled',
+      },
+      { onFinish: (outcome) => outcomes.push(outcome) },
+    )
+    await vi.waitFor(() => expect(outcomes).toHaveLength(1))
+    expect(outcomes[0]).toEqual({ status: 'succeeded', error: null })
+    expect(decisions).toEqual([true, false])
+    expect(view.allowChanges).toBe(false)
+    expect(view.permission).toBeNull()
+    // Scheduled run starts fresh without previous casual chat history.
+    expect(prompt.mock.calls[1][0]).not.toContain('Casual chat about coffee')
+    expect(
+      view.messages.find((message) => message.id === triggerMessageId)?.scheduled?.taskName,
+    ).toBe('Daily Inbox Cleanup')
+
+    // Next interactive turn restarts a clean session rather than inheriting scheduled context.
+    service.send(view.conversation.id, 'Back to chat', {})
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(3))
+    expect(factory).toHaveBeenCalledTimes(3)
+  })
 })

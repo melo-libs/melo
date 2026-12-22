@@ -3,7 +3,18 @@ import type { AgentApiCatalog, AgentApiServiceId } from '../agentApi'
 import type { AttachmentReceipt } from '../agentAttachments'
 import type { AgentToolActivity } from '../agentActivity'
 import type { AgentChange, AgentFiling } from '../agentChanges'
+import type { ScheduledMessageMeta, ScheduledTask, ScheduledTaskInput } from '../scheduledTasks'
 export type { AgentChange, AgentFiling } from '../agentChanges'
+export type {
+  MissedPolicy,
+  ScheduledMessageMeta,
+  ScheduledRun,
+  ScheduledRunStatus,
+  ScheduledRunTrigger,
+  ScheduledTask,
+  ScheduledTaskInput,
+  TaskSchedule,
+} from '../scheduledTasks'
 
 export type AgentProvider = 'claude' | 'codex'
 export type AgentStatus = 'idle' | 'connecting' | 'running' | 'awaiting-permission' | 'error'
@@ -46,6 +57,8 @@ export interface AgentMessage {
   thought?: AgentThought
   /** Marks where a turn was stopped before it finished. */
   stopped?: true
+  /** Present on trigger messages created by a scheduled task run. */
+  scheduled?: ScheduledMessageMeta
   createdAt: number
 }
 
@@ -227,6 +240,11 @@ export type AgentCommand =
     }
   | { action: 'undo'; conversationId: string; changeIds: string[] }
   | { action: 'undo-filing'; conversationId: string; batchId: string }
+  | { action: 'scheduled-list'; workspaceRoot: string }
+  | { action: 'scheduled-save'; workspaceRoot: string; task: ScheduledTaskInput }
+  | { action: 'scheduled-toggle'; workspaceRoot: string; taskId: string; enabled: boolean }
+  | { action: 'scheduled-delete'; workspaceRoot: string; taskId: string }
+  | { action: 'scheduled-run-now'; workspaceRoot: string; taskId: string }
 
 export interface AgentCommandResult {
   apiKeyHint?: string
@@ -245,6 +263,8 @@ export interface AgentCommandResult {
   view?: AgentView
   history?: AgentHistoryPage
   search?: AgentHistorySearch
+  scheduledTasks?: ScheduledTask[]
+  scheduledTask?: ScheduledTask
 }
 
 export type AgentSettingsChange =

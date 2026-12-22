@@ -21,13 +21,23 @@ import type {
   AgentChange,
   AgentConversation,
   AgentHistorySearch,
+  ScheduledTask,
+  ScheduledTaskInput,
 } from '../../../shared/types/agent'
+import { scheduledTaskInputSchema } from '../../../shared/scheduledTasks'
 import type { FileIntake } from '../storage/fileIntake'
 import type { WorkspaceOperations, WorkspaceDocumentAccess } from './workspaceTypes'
 import { editPreview } from './editPreview'
 import { organizeFiles } from './fileOrganization'
 
 const hash = (content: string) => createHash('sha256').update(content).digest('hex')
+
+export interface ScheduledTaskBridge {
+  list(workspaceRoot: string): ScheduledTask[]
+  get(id: string): ScheduledTask | null
+  save(workspaceRoot: string, input: ScheduledTaskInput): ScheduledTask
+  delete(id: string, workspaceRoot: string): boolean
+}
 
 export class WorkspaceAccess {
   private mutation: Promise<void> = Promise.resolve()
@@ -37,6 +47,7 @@ export class WorkspaceAccess {
     private readonly journal: ChangeJournal,
     private readonly searchHistory: (query: string) => AgentHistorySearch,
     private readonly intake?: FileIntake,
+    private readonly scheduledTasks?: ScheduledTaskBridge,
   ) {}
 
   private queue<T>(operation: () => Promise<T>): Promise<T> {
@@ -378,6 +389,37 @@ export class WorkspaceAccess {
             await this.memory.write(root, scope, content)
             return { revision: hash(content) }
           }),
+        ...(this.scheduledTasks
+          ? {
+              listScheduledTasks: async () => {
+                assertActive()
+                return { tasks: this.scheduledTasks!.list(root) }
+              },
+              saveScheduledTask: async (rawTask: ScheduledTaskInput) => {
+                const task = scheduledTaskInputSchema.parse(rawTask)
+                assertActive()
+                return mutate({ kind: 'scheduled-task-save', task }, async () => {
+                  assertActive()
+                  return { task: this.scheduledTasks!.save(root, task) }
+                })
+              },
+              deleteScheduledTask: async (id: string) => {
+                assertActive()
+                const existing = this.scheduledTasks!.get(id)
+                if (!existing || existing.workspaceRoot !== root)
+                  throw new Error('Scheduled task not found')
+                return mutate(
+                  { kind: 'scheduled-task-delete', id: existing.id, name: existing.name },
+                  async () => {
+                    assertActive()
+                    if (!this.scheduledTasks!.delete(existing.id, root))
+                      throw new Error('Scheduled task not found')
+                    return { deleted: existing.id }
+                  },
+                )
+              },
+            }
+          : {}),
       },
     }
   }
