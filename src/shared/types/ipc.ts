@@ -15,6 +15,7 @@ import type {
   AgentDocumentRequest,
   AgentDocumentReply,
   AgentSettingsChange,
+  ScheduledTask,
 } from './agent'
 
 export interface UpdateRelease {
@@ -53,6 +54,8 @@ export const INITIAL_UPDATE_STATE: UpdateState = {
 export enum IpcChannels {
   AgentCommand = 'agent-command',
   OnAgentView = 'on-agent-view',
+  OnAgentScheduledTasks = 'on-agent-scheduled-tasks',
+  OnAgentFocusMessage = 'on-agent-focus-message',
   OnAgentApiVerificationInvalidated = 'on-agent-api-verification-invalidated',
   OnAgentComponents = 'on-agent-components',
   OnAgentDocumentRequest = 'on-agent-document-request',
@@ -243,6 +246,11 @@ export interface IpcChannelDefinitions {
   [IpcChannels.AgentCommand]: { args: AgentCommand; response: IpcResponse<AgentCommandResult> }
   [IpcChannels.OnAgentComponents]: { args: AgentComponents; response: void }
   [IpcChannels.OnAgentView]: { args: AgentView; response: void }
+  [IpcChannels.OnAgentScheduledTasks]: {
+    args: { workspaceRoot: string; tasks: ScheduledTask[] }
+    response: void
+  }
+  [IpcChannels.OnAgentFocusMessage]: { args: { messageId: string }; response: void }
   [IpcChannels.OnAgentApiVerificationInvalidated]: {
     args: Pick<AgentConfiguration, 'provider' | 'baseUrl' | 'model' | 'apiService'>
     response: void

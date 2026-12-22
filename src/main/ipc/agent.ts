@@ -1,4 +1,4 @@
-import { app, clipboard, ipcMain } from 'electron'
+import { app, clipboard, ipcMain, Notification, powerMonitor } from 'electron'
 import { execFile } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -41,6 +41,9 @@ import { fileThumbnail } from '../libs/fileThumbnail'
 import { readAgentImage, readAgentImageFile } from '../libs/agentImage'
 import { ImageArtifacts } from '../agent/storage/imageArtifacts'
 import { agentImageSource } from '../../shared/agentImages'
+import { ScheduledTaskStore } from '../agent/storage/scheduledTaskStore'
+import { TaskScheduler } from '../agent/taskScheduler'
+import { scheduledTaskInputSchema } from '../../shared/scheduledTasks'
 
 const execute = promisify(execFile)
 const provider = z.enum(['claude', 'codex'])
@@ -148,6 +151,20 @@ const COMMAND = z.discriminatedUnion('action', [
     allow: z.boolean(),
     conversation: z.boolean().optional(),
   }),
+  z.object({ action: z.literal('scheduled-list'), workspaceRoot: filePath }),
+  z.object({
+    action: z.literal('scheduled-save'),
+    workspaceRoot: filePath,
+    task: scheduledTaskInputSchema,
+  }),
+  z.object({
+    action: z.literal('scheduled-toggle'),
+    workspaceRoot: filePath,
+    taskId: id,
+    enabled: z.boolean(),
+  }),
+  z.object({ action: z.literal('scheduled-delete'), workspaceRoot: filePath, taskId: id }),
+  z.object({ action: z.literal('scheduled-run-now'), workspaceRoot: filePath, taskId: id }),
 ])
 const REPLY = z.object({
   id,
@@ -206,17 +223,39 @@ function createController() {
   const nativeModels = new NativeModels(settings, environment, codexLauncher)
   const apiModels = new ApiModels()
   const store = new ConversationStore(path.join(directory, 'conversations.db'))
+  const scheduledStore = new ScheduledTaskStore(path.join(directory, 'conversations.db'))
   const images = new ImageArtifacts(directory)
   const intake = new FileIntake(path.join(directory, 'conversations.db'), directory)
   const memory = new MemoryService(directory)
   const documents = new DocumentAccess(() => getMainWindow()?.webContents ?? null)
   const journal = new ChangeJournal(store, documents, directory, intake)
+  const publishScheduledTasks = (workspaceRoot: string) => {
+    getMainWindow()?.webContents.send(IpcChannels.OnAgentScheduledTasks, {
+      workspaceRoot,
+      tasks: scheduledStore.list(workspaceRoot),
+    })
+  }
   const workspace = new WorkspaceAccess(
     documents,
     memory,
     journal,
     (query) => store.searchHistory(query),
     intake,
+    {
+      list: (workspaceRoot) => scheduledStore.list(workspaceRoot),
+      get: (taskId) => scheduledStore.get(taskId),
+      save: (workspaceRoot, input) => {
+        const saved = scheduledStore.save(workspaceRoot, input)
+        publishScheduledTasks(workspaceRoot)
+        scheduler.check()
+        return saved
+      },
+      delete: (taskId, workspaceRoot) => {
+        const deleted = scheduledStore.delete(taskId, workspaceRoot)
+        if (deleted) publishScheduledTasks(workspaceRoot)
+        return deleted
+      },
+    },
   )
   const service = new AgentService(
     store,
@@ -251,14 +290,70 @@ function createController() {
     suspensions,
     (id, conversationId, root) => workspace.undo(id, conversationId, root),
     (conversation, id, signal) => workspace.receiveAttachment(conversation, id, signal),
-    (value) => notifySettings({ kind: 'running', value }),
+    (value) => {
+      notifySettings({ kind: 'running', value })
+      if (!value) scheduler.onIdle()
+    },
   )
+  const scheduler = new TaskScheduler({
+    store: scheduledStore,
+    activeWorkspace: () => activeWorkspaceRoot(),
+    isBusy: () => service.running || configurationBusy,
+    canRun: () => suspensions.size === 0,
+    launch: async (task, trigger, onFinish) => {
+      const view = service.current(task.workspaceRoot, task.provider ?? settings.get().provider)
+      if (task.provider && view.conversation.provider !== task.provider) {
+        await service.setProvider(view.conversation.id, task.provider)
+      }
+      const { triggerMessageId } = service.sendScheduled(
+        view.conversation.id,
+        task.prompt,
+        { taskId: task.id, taskName: task.name, trigger },
+        { onFinish },
+      )
+      return { conversationId: view.conversation.id, triggerMessageId }
+    },
+    onTasksChanged: (workspaceRoot, tasks) => {
+      getMainWindow()?.webContents.send(IpcChannels.OnAgentScheduledTasks, {
+        workspaceRoot,
+        tasks,
+      })
+    },
+    onRunFinished: (task, _trigger, triggerMessageId, outcome) => {
+      if (outcome.status === 'stopped') return
+      const win = getMainWindow()
+      const unfocused = !win || win.isDestroyed() || !win.isFocused()
+      if (!unfocused || !Notification?.isSupported?.()) return
+      const notification = new Notification({
+        title: task.name,
+        body:
+          outcome.status === 'succeeded'
+            ? 'Scheduled task completed in Melo.'
+            : 'Scheduled task failed. Open Melo to review.',
+      })
+      notification.on('click', () => {
+        const target = getMainWindow()
+        if (!target || target.isDestroyed()) return
+        if (target.isMinimized()) target.restore()
+        target.show()
+        target.focus()
+        if (triggerMessageId) {
+          target.webContents.send(IpcChannels.OnAgentFocusMessage, { messageId: triggerMessageId })
+        }
+      })
+      notification.show()
+    },
+  })
+  scheduler.start()
   return {
     settings,
     environment,
     nativeModels,
     apiModels,
     store,
+    scheduledStore,
+    scheduler,
+    publishScheduledTasks,
     documents,
     service,
     journal,
@@ -276,6 +371,7 @@ export async function suspendAgent(reason = 'workspace'): Promise<void> {
 export function resumeAgent(reason = 'workspace'): void {
   suspensions.delete(reason)
   controller?.service.resume(reason)
+  if (suspensions.size === 0 && activeWorkspaceRoot()) getController().scheduler.check()
 }
 
 async function setup(p?: AgentProvider): Promise<AgentSetup> {
@@ -329,6 +425,9 @@ export function setupAgentIPC(): void {
         apiModels,
         service,
         store,
+        scheduledStore,
+        scheduler,
+        publishScheduledTasks,
         journal,
         intake,
         images,
@@ -717,6 +816,46 @@ export function setupAgentIPC(): void {
             command.conversation,
           )
           break
+        case 'scheduled-list':
+          result = { scheduledTasks: scheduledStore.list(command.workspaceRoot) }
+          break
+        case 'scheduled-save': {
+          const saved = scheduledStore.save(command.workspaceRoot, command.task)
+          publishScheduledTasks(command.workspaceRoot)
+          scheduler.check()
+          result = {
+            scheduledTask: saved,
+            scheduledTasks: scheduledStore.list(command.workspaceRoot),
+          }
+          break
+        }
+        case 'scheduled-toggle': {
+          const toggled = scheduledStore.setEnabled(
+            command.taskId,
+            command.workspaceRoot,
+            command.enabled,
+          )
+          publishScheduledTasks(command.workspaceRoot)
+          if (command.enabled) scheduler.check()
+          result = {
+            scheduledTask: toggled,
+            scheduledTasks: scheduledStore.list(command.workspaceRoot),
+          }
+          break
+        }
+        case 'scheduled-delete':
+          scheduledStore.delete(command.taskId, command.workspaceRoot)
+          publishScheduledTasks(command.workspaceRoot)
+          result = { scheduledTasks: scheduledStore.list(command.workspaceRoot) }
+          break
+        case 'scheduled-run-now': {
+          const task = scheduler.runNow(command.workspaceRoot, command.taskId)
+          result = {
+            scheduledTask: task,
+            scheduledTasks: scheduledStore.list(command.workspaceRoot),
+          }
+          break
+        }
       }
       if (
         result.setup &&
@@ -761,7 +900,12 @@ export function setupAgentIPC(): void {
       releaseConfiguration?.()
     }
   })
+  powerMonitor?.on?.('resume', () => {
+    controller?.scheduler.check()
+  })
   app.on('will-quit', () => {
+    controller?.scheduler.stop()
+    controller?.scheduledStore.close()
     controller?.store.close()
     controller?.intake.close()
   })

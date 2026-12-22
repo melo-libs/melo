@@ -2,6 +2,7 @@ import { agentChangeSchema, filingStateSchema } from '../../../shared/agentChang
 import { agentOperationSchema, type AgentOperation } from '../../../shared/agentCapabilities'
 import { attachmentReceiptSchema } from '../../../shared/agentAttachments'
 import { agentToolActivitySchema } from '../../../shared/agentActivity'
+import { scheduledMessageMetaSchema } from '../../../shared/scheduledTasks'
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -20,6 +21,7 @@ const presentationSchema = z.object({
   toolActivity: agentToolActivitySchema.optional(),
   thought: z.object({ text: z.string(), durationMs: z.number().nonnegative() }).optional(),
   stopped: z.literal(true).optional(),
+  scheduled: scheduledMessageMetaSchema.optional(),
   receipt: attachmentReceiptSchema.optional(),
   approval: z
     .object({
@@ -364,6 +366,7 @@ export class ConversationStore {
       toolActivity: message.toolActivity,
       thought: message.thought,
       stopped: message.stopped,
+      scheduled: message.scheduled,
     }))
   }
 
@@ -399,6 +402,7 @@ export class ConversationStore {
             toolActivity: message.toolActivity,
             thought: message.thought,
             stopped: message.stopped,
+            scheduled: message.scheduled,
           }),
         })
     })()

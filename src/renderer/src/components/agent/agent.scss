@@ -2798,3 +2798,403 @@ details.agent-tool {
     font-size: 12px;
   }
 }
+
+// Scheduled task trigger row in the timeline: quiet, left-aligned, expandable for the prompt.
+.agent-scheduled {
+  align-self: stretch;
+  max-width: 100%;
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-3);
+  > summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 10px;
+    border-radius: var(--r-md);
+    background: var(--paper-2);
+    list-style: none;
+    cursor: pointer;
+    &:hover {
+      background: var(--paper-3);
+      color: var(--ink-2);
+    }
+  }
+  > summary::-webkit-details-marker {
+    display: none;
+  }
+  > summary > svg {
+    flex-shrink: 0;
+    color: var(--ink-3);
+  }
+}
+.agent-scheduled-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  font-weight: 500;
+}
+.agent-scheduled-trigger {
+  flex-shrink: 0;
+  color: var(--ink-3);
+}
+.agent-scheduled-prompt {
+  margin: 6px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--r-md);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// Scheduled tasks view inside the Agent panel.
+.agent-schedules {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.agent-schedules-head {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 56px;
+  gap: 8px;
+  padding: 0 18px;
+  border-bottom: 0.5px solid var(--hairline-3);
+}
+.agent-schedules-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 20px;
+}
+.agent-schedules-error {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  background: var(--paper-2);
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 18px;
+}
+.agent-schedules-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.agent-schedules-empty-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  color: var(--ink-3);
+  > svg {
+    color: var(--ink-2);
+    margin-bottom: 4px;
+  }
+  > h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--ink);
+  }
+  > p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 18px;
+  }
+}
+.agent-schedules-section-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-3);
+}
+.agent-schedules-presets {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.agent-schedule-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--paper-2);
+  text-align: left;
+  font: inherit;
+  transition:
+    background 100ms var(--ease),
+    border-color 100ms var(--ease);
+  &:hover {
+    background: var(--paper-3);
+    border-color: var(--hairline-2);
+  }
+  > strong {
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--ink);
+  }
+  > span {
+    font-size: 12px;
+    line-height: 17px;
+    color: var(--ink-3);
+  }
+}
+.agent-schedules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.agent-schedule-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-lg);
+  background: var(--paper-2);
+  &[data-disabled] {
+    opacity: 0.72;
+  }
+}
+.agent-schedule-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.agent-schedule-card-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  > strong {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+}
+.agent-schedule-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--ink-4);
+  &[data-status='succeeded'] {
+    background: var(--status-success);
+  }
+  &[data-status='failed'] {
+    background: var(--status-warning);
+  }
+  &[data-status='running'] {
+    background: var(--melo-gold);
+  }
+}
+.agent-schedule-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  .agent-quiet {
+    width: 26px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 0;
+  }
+  .agent-schedule-confirm-delete {
+    width: auto;
+    padding: 0 8px;
+    color: var(--danger);
+    &:hover {
+      color: var(--danger);
+    }
+  }
+}
+.agent-schedule-switch {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hairline-2);
+  transition: background 140ms var(--ease);
+  > span {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--paper);
+    transition: transform 140ms var(--ease);
+  }
+  &[aria-checked='true'] {
+    background: var(--ink);
+    > span {
+      transform: translateX(12px);
+    }
+  }
+}
+.agent-schedule-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-3);
+}
+.agent-schedule-jump {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  &:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+}
+.agent-schedule-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.agent-schedule-presets-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.agent-schedule-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-md);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  &:hover,
+  &[data-active] {
+    background: var(--paper-3);
+    border-color: var(--hairline-2);
+    color: var(--ink);
+  }
+}
+.agent-schedule-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  > span {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-2);
+  }
+  input,
+  textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--paper-2);
+    color: var(--ink);
+    font: 13px/20px var(--font-sans);
+    resize: vertical;
+    &:focus {
+      outline: 2px solid var(--accent-line);
+      outline-offset: -1px;
+    }
+  }
+}
+.agent-schedule-segments {
+  display: flex;
+  gap: 4px;
+  padding: 2px;
+  border-radius: var(--r-md);
+  background: var(--paper-2);
+}
+.agent-schedule-segment {
+  flex: 1;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  &[data-active] {
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: var(--shadow-sm);
+  }
+}
+.agent-schedule-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.agent-schedule-day {
+  height: 28px;
+  padding: 0;
+  border: 0.5px solid var(--hairline);
+  border-radius: var(--r-sm);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 12px;
+  &[data-active] {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 500;
+  }
+}
+.agent-schedule-interval {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.agent-schedule-interval-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  input {
+    width: 96px;
+  }
+  span {
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+}
+.agent-schedule-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}

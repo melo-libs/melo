@@ -1,0 +1,168 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ScheduledTaskStore } from './storage/scheduledTaskStore'
+import { TaskScheduler, type TaskRunOutcome } from './taskScheduler'
+
+const dirs: string[] = []
+
+function createFixture(initialNow: number) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'melo-scheduler-'))
+  dirs.push(dir)
+  const store = new ScheduledTaskStore(path.join(dir, 'conversations.db'), initialNow)
+  return { store }
+}
+
+afterEach(() => {
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true })
+})
+
+describe('TaskScheduler', () => {
+  it('queues due tasks while busy and runs them sequentially once idle', async () => {
+    let clock = new Date(2026, 11, 22, 8, 55, 0).getTime()
+    const { store } = createFixture(clock)
+    try {
+      const task1 = store.save(
+        '/notes',
+        {
+          name: 'Morning Brief',
+          prompt: 'Summarize today',
+          schedule: { kind: 'daily', hour: 9, minute: 0 },
+          missedPolicy: 'run_once',
+          enabled: true,
+        },
+        clock,
+      )
+      const task2 = store.save(
+        '/notes',
+        {
+          name: 'Inbox Check',
+          prompt: 'Organize inbox',
+          schedule: { kind: 'daily', hour: 9, minute: 0 },
+          missedPolicy: 'run_once',
+          enabled: true,
+        },
+        clock,
+      )
+
+      let busy = true
+      const launched: {
+        name: string
+        trigger: string
+        finish: (outcome: TaskRunOutcome) => void
+      }[] = []
+      const finished = vi.fn()
+      const scheduler = new TaskScheduler({
+        store,
+        activeWorkspace: () => '/notes',
+        isBusy: () => busy,
+        canRun: () => true,
+        launch: async (task, trigger, onFinish) => {
+          busy = true
+          launched.push({ name: task.name, trigger, finish: onFinish })
+          return { conversationId: 'conv-1', triggerMessageId: `msg-${launched.length}` }
+        },
+        onTasksChanged: () => {},
+        onRunFinished: finished,
+        now: () => clock,
+      })
+
+      // Advance to 09:01 while user is busy chatting: both tasks are due and queued, neither starts yet.
+      clock = new Date(2026, 11, 22, 9, 1, 0).getTime()
+      scheduler.check()
+      expect(launched).toHaveLength(0)
+      // Repeated ticks must not duplicate queued tasks.
+      scheduler.check()
+
+      // User finishes chatting -> first task launches.
+      busy = false
+      scheduler.onIdle()
+      await vi.waitFor(() => expect(launched).toHaveLength(1))
+      expect(launched[0].name).toBe(task1.name)
+      expect(launched[0].trigger).toBe('scheduled')
+      expect(store.get(task1.id)?.lastStatus).toBe('running')
+
+      // Finish first task -> idle triggers second task.
+      busy = false
+      launched[0].finish({ status: 'succeeded', error: null })
+      scheduler.onIdle()
+      await vi.waitFor(() => expect(launched).toHaveLength(2))
+      expect(launched[1].name).toBe(task2.name)
+      expect(store.get(task1.id)?.lastStatus).toBe('succeeded')
+
+      busy = false
+      launched[1].finish({ status: 'succeeded', error: null })
+      expect(store.get(task2.id)?.lastStatus).toBe('succeeded')
+      expect(finished).toHaveBeenCalledTimes(2)
+      // Both tasks advanced to tomorrow 09:00.
+      const tomorrow = new Date(2026, 11, 23, 9, 0, 0).getTime()
+      expect(store.get(task1.id)?.nextRunAt).toBe(tomorrow)
+      expect(store.get(task2.id)?.nextRunAt).toBe(tomorrow)
+    } finally {
+      store.close()
+    }
+  })
+
+  it('respects missedPolicy skip vs run_once and workspace scoping', async () => {
+    let clock = new Date(2026, 11, 22, 8, 0, 0).getTime()
+    const { store } = createFixture(clock)
+    try {
+      const catchUpTask = store.save(
+        '/notes/a',
+        {
+          name: 'Catch Up',
+          prompt: 'Run missed once',
+          schedule: { kind: 'daily', hour: 9, minute: 0 },
+          missedPolicy: 'run_once',
+          enabled: true,
+        },
+        clock,
+      )
+      const skipTask = store.save(
+        '/notes/a',
+        {
+          name: 'Skip Missed',
+          prompt: 'Skip if missed',
+          schedule: { kind: 'daily', hour: 9, minute: 0 },
+          missedPolicy: 'skip',
+          enabled: true,
+        },
+        clock,
+      )
+
+      let workspace = '/notes/b'
+      const launched: string[] = []
+      const scheduler = new TaskScheduler({
+        store,
+        activeWorkspace: () => workspace,
+        isBusy: () => false,
+        canRun: () => true,
+        launch: async (task, trigger, onFinish) => {
+          launched.push(`${task.name}:${trigger}`)
+          onFinish({ status: 'succeeded', error: null })
+          return { conversationId: 'c1', triggerMessageId: 'm1' }
+        },
+        onTasksChanged: () => {},
+        now: () => clock,
+      })
+
+      // Two days later while workspace B is open: workspace A tasks do not run.
+      clock = new Date(2026, 11, 24, 15, 0, 0).getTime()
+      scheduler.check()
+      expect(launched).toEqual([])
+
+      // Switch back to workspace A -> catch-up runs once, skip advances silently.
+      workspace = '/notes/a'
+      scheduler.check()
+      await vi.waitFor(() => expect(launched).toEqual(['Catch Up:catch-up']))
+      expect(store.get(catchUpTask.id)?.lastStatus).toBe('succeeded')
+      expect(store.get(skipTask.id)?.lastStatus).toBeNull()
+      const nextMorning = new Date(2026, 11, 25, 9, 0, 0).getTime()
+      expect(store.get(catchUpTask.id)?.nextRunAt).toBe(nextMorning)
+      expect(store.get(skipTask.id)?.nextRunAt).toBe(nextMorning)
+    } finally {
+      store.close()
+    }
+  })
+})

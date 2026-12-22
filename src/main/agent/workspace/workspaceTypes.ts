@@ -9,6 +9,8 @@ import type {
   AgentAttachment,
   AgentDocumentSnapshot,
   AgentHistorySearch,
+  ScheduledTask,
+  ScheduledTaskInput,
 } from '../../../shared/types/agent'
 import type { OrganizationRequest } from '../../../shared/agentCapabilities'
 
@@ -69,5 +71,8 @@ export interface WorkspaceOperations {
       expectedRevision: string,
       content: string,
     ): Promise<{ revision: string }>
+    listScheduledTasks?(): Promise<{ tasks: ScheduledTask[] }>
+    saveScheduledTask?(task: ScheduledTaskInput): Promise<{ task: ScheduledTask }>
+    deleteScheduledTask?(id: string): Promise<{ deleted: string }>
   }
 }

@@ -9,6 +9,7 @@ import type { AgentApproval as Permission } from '@shared/types/agent'
 import { Icon } from '../Icon'
 import { Button } from '../ui/Button'
 import { AgentDiffPreview } from './AgentDiffPreview'
+import { formatScheduleSummary } from './scheduleFormat'
 
 export function NativePermissionDetail({
   detail,
@@ -93,7 +94,7 @@ export function AgentPermission({
   workspaceName: string
   onRespond(allow: boolean, conversation?: boolean): void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // Applies with the allow button, so declining never turns it on.
   const [allowRun, setAllowRun] = useState(false)
   const smartLabel = (value: string) => t(`smartVals.${value}`, { defaultValue: value })
@@ -118,7 +119,9 @@ export function AgentPermission({
             .join('\n') || t('smart.allContent')
         : operation.kind === 'create-note' || operation.kind === 'memory'
           ? operation.content
-          : ''
+          : operation.kind === 'scheduled-task-save'
+            ? `${formatScheduleSummary(operation.task.schedule, t, i18n.language)}\n\n${operation.task.prompt}`
+            : ''
   const target =
     operation.kind === 'move'
       ? t('agent.movedPath', { from: operation.source, to: operation.destination })
@@ -185,7 +188,16 @@ export function AgentPermission({
           !native && (
             <div className="agent-change-preview">
               <span className="agent-change-icon">
-                <Icon name={operation.kind === 'trash' ? 'trash' : 'file'} size={18} />
+                <Icon
+                  name={
+                    operation.kind === 'trash' || operation.kind === 'scheduled-task-delete'
+                      ? 'trash'
+                      : operation.kind === 'scheduled-task-save'
+                        ? 'clock'
+                        : 'file'
+                  }
+                  size={18}
+                />
               </span>
               <span>{target}</span>
             </div>

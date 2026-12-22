@@ -9,6 +9,7 @@ import type {
   AgentMessage,
   AgentProvider,
   AgentView,
+  ScheduledMessageMeta,
 } from '../../shared/types/agent'
 import type { AgentRuntime, RuntimeFactory, RuntimeEvent } from './agentTypes'
 import { ConversationStore } from './storage/conversationStore'
@@ -35,6 +36,8 @@ interface LiveConversation {
   memorySeen: string | null
   /** The conversation's model changed; its next turn starts a new session. */
   stale: boolean
+  /** Unattended scheduled turn: auto-allows managed changes and declines unmanaged prompts fast. */
+  unattended: boolean
 }
 
 // How long a stopped turn may take to wind down before its session is closed instead.
@@ -117,6 +120,7 @@ export class AgentService {
         turnId: '',
         memorySeen: null,
         stale: false,
+        unattended: false,
       }
       this.live.set(id, live)
     }
@@ -224,6 +228,72 @@ export class AgentService {
     return live.view
   }
 
+  sendScheduled(
+    id: string,
+    text: string,
+    scheduled: ScheduledMessageMeta,
+    options?: {
+      onFinish?: (outcome: {
+        status: 'succeeded' | 'failed' | 'stopped'
+        error: string | null
+      }) => void
+    },
+  ): { view: AgentView; triggerMessageId: string } {
+    this.assertAvailable()
+    this.open(id)
+    const live = this.live.get(id)!
+    if (live.turn || live.completion || !['idle', 'error'].includes(live.view.status))
+      throw new Error('A turn is already running in this conversation')
+    const controller = new AbortController()
+    live.turn = controller
+    live.approvalFailure = null
+    live.turnId = randomUUID()
+    // Scheduled runs always start a fresh isolated session and auto-approve reversible Melo tools.
+    live.stale = true
+    live.unattended = true
+    live.view.allowChanges = true
+    live.view.completedTurn = undefined
+    live.view.error = null
+    live.view.status = 'connecting'
+    const triggerMessageId = randomUUID()
+    live.view.messages.push({
+      id: triggerMessageId,
+      role: 'user',
+      content: text,
+      context: {},
+      scheduled,
+      createdAt: Date.now(),
+    })
+    live.dirtyMessages.add(triggerMessageId)
+    if (!live.view.conversation.title)
+      live.view.conversation.title = scheduled.taskName.slice(0, 60)
+    live.view.conversation.updatedAt = Date.now()
+    try {
+      this.emit(live, true)
+    } catch (error) {
+      live.turn = null
+      live.unattended = false
+      live.view.allowChanges = false
+      live.dirtyMessages.delete(live.view.messages.pop()!.id)
+      live.view.status = 'error'
+      live.view.error = 'AGENT_STORAGE_FAILED'
+      throw error
+    }
+    this.trackCompletion(
+      live,
+      this.run(live, text, {}, [], controller, {
+        scheduled: true,
+        onFinish: options?.onFinish,
+      }).catch(() => {
+        live.view.status = 'error'
+        live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
+        this.publish(structuredClone(live.view))
+        options?.onFinish?.({ status: 'failed', error: live.view.error })
+      }),
+    )
+    return { view: live.view, triggerMessageId }
+  }
+
   private async receiveAttachments(
     live: LiveConversation,
     submitted: AgentMessage,
@@ -316,6 +386,13 @@ export class AgentService {
     context: AgentContext,
     history: AgentMessage[],
     turn: AbortController,
+    options?: {
+      scheduled?: boolean
+      onFinish?: (outcome: {
+        status: 'succeeded' | 'failed' | 'stopped'
+        error: string | null
+      }) => void
+    },
   ): Promise<void> {
     try {
       const submitted = live.view.messages.at(-1)!
@@ -389,11 +466,25 @@ export class AgentService {
           live.runtime = null
         }
       } finally {
+        const outcome: 'succeeded' | 'failed' | 'stopped' = stopped
+          ? 'stopped'
+          : live.view.status === 'error'
+            ? 'failed'
+            : 'succeeded'
+        const outcomeError = live.view.error
         live.turn = null
+        live.unattended = false
         live.view.allowChanges = false
+        // Keep interactive turns isolated from the scheduled session context.
+        if (options?.scheduled) live.stale = true
         if (live.view.status !== 'error') live.view.status = 'idle'
         this.emit(live, true)
         live.view.messages = live.view.messages.slice(-100)
+        try {
+          options?.onFinish?.({ status: outcome, error: outcomeError })
+        } catch (error) {
+          console.error('Scheduled run completion handler failed', error)
+        }
       }
     }
   }
@@ -503,6 +594,8 @@ export class AgentService {
     const result = live.permissionQueue.then(async () => {
       if (!live.turn || live.turn.signal.aborted || signal?.aborted) return false
       if (AGENT_OPERATIONS[operation.kind].allowRun && live.view.allowChanges) return true
+      // Unattended scheduled runs never block waiting on a modal approval for unmanaged operations.
+      if (live.unattended) return false
       if (live.approvalFailure) throw new ApprovalUnavailableError(live.approvalFailure)
       live.view.status = 'awaiting-permission'
       const approval: AgentApproval = {
