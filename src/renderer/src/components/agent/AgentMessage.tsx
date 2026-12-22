@@ -1,8 +1,10 @@
 import { Fragment, memo, useMemo, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { JSONContent } from '@tiptap/core'
 import { IpcChannels } from '@shared/types/ipc'
 import { safeExternalUrl } from '../../lib/url'
-import type { AgentContext } from '@shared/types/agent'
+import type { AgentContext, ScheduledMessageMeta } from '@shared/types/agent'
+import { Icon } from '../Icon'
 import { AgentQuote } from './AgentQuote'
 import { AgentAttachments } from './AgentAttachments'
 import { agentFilePath } from './agentFiles'
@@ -168,6 +170,7 @@ export const AgentMessage = memo(function AgentMessage({
   content,
   role,
   context,
+  scheduled,
   onOpenFile,
   onOpenMessage,
   workspaceRoot,
@@ -176,11 +179,13 @@ export const AgentMessage = memo(function AgentMessage({
   content: string
   role: 'assistant' | 'user'
   context?: AgentContext
+  scheduled?: ScheduledMessageMeta
   onOpenFile?(path: string): void
   onOpenMessage?(id: string): void
   workspaceRoot?: string
   receipt?: AttachmentReceipt
 }) {
+  const { t } = useTranslation()
   const document = useMemo(
     () => (role === 'assistant' ? agentMarkdown : userMarkdown).parse(content),
     [content, role],
@@ -192,6 +197,20 @@ export const AgentMessage = memo(function AgentMessage({
       ),
     [document, onOpenFile, onOpenMessage, workspaceRoot],
   )
+  if (role === 'user' && scheduled) {
+    return (
+      <details className="agent-message agent-scheduled">
+        <summary>
+          <Icon name="clock" size={14} />
+          <span className="agent-scheduled-name">{scheduled.taskName}</span>
+          <span className="agent-scheduled-trigger">
+            {t(`agent.schedules.trigger.${scheduled.trigger}`)}
+          </span>
+        </summary>
+        {content && <div className="agent-scheduled-prompt">{content}</div>}
+      </details>
+    )
+  }
   return (
     <div className={`agent-message agent-${role}`}>
       {role === 'user' && context?.attachments && (

@@ -907,3 +907,58 @@ it('ignores a failed background refresh after a newer harness has loaded', async
     disconnect()
   }
 })
+
+it('accepts background scheduled run views before the Agent panel has been opened', () => {
+  appStore.set(workspacePathAtom, '/notes')
+  appStore.set(agentViewAtom, null)
+  appStore.set(agentWindowAtom, {
+    open: false,
+    collapsed: false,
+    context: {},
+    anchor: null,
+    draft: '',
+  })
+  let publish!: (view: AgentView) => void
+  vi.stubGlobal('window', {
+    api: {
+      on: vi.fn((channel: IpcChannels, listener: (view: AgentView) => void) => {
+        if (channel === IpcChannels.OnAgentView) publish = listener
+        return vi.fn()
+      }),
+    },
+  })
+  const disconnect = connectAgent()
+  try {
+    const conversation = {
+      id: 'sched-conv',
+      title: 'Daily Inbox Cleanup',
+      workspaceRoot: '/notes',
+      provider: 'claude' as const,
+      updatedAt: 1,
+    }
+    publish({
+      conversation,
+      messages: [],
+      status: 'running',
+      allowChanges: true,
+      permission: null,
+      error: null,
+    })
+    expect(appStore.get(agentViewAtom)?.conversation.id).toBe('sched-conv')
+    expect(appStore.get(agentViewAtom)?.status).toBe('running')
+
+    publish({
+      conversation,
+      messages: [],
+      status: 'idle',
+      allowChanges: false,
+      permission: null,
+      error: null,
+      completedTurn: 'turn-1',
+    })
+    expect(appStore.get(agentViewAtom)?.completedTurn).toBe('turn-1')
+  } finally {
+    disconnect()
+    appStore.set(agentViewAtom, null)
+  }
+})

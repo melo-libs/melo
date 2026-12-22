@@ -25,6 +25,7 @@ import { AgentTranscript } from './AgentTranscript'
 import { liveActivityStatus } from './AgentActivity'
 import { AgentElapsed, AgentLoader } from './AgentRunStatus'
 import { AgentSearch } from './AgentSearch'
+import { AgentSchedules } from './AgentSchedules'
 import { AgentComposer } from './AgentComposer'
 import { AgentQueued } from './AgentQueued'
 import { agentErrorNeedsSettings, agentErrorText } from './agentError'
@@ -52,6 +53,7 @@ export const AgentWindow = ({
       .catch((error) => toast(agentErrorText(error.message)))
   }
   const [searching, setSearching] = useState(false),
+    [showSchedules, setShowSchedules] = useState(false),
     [showLatest, setShowLatest] = useState(false),
     [headerScrolling, setHeaderScrolling] = useState(false),
     [highlight, setHighlight] = useState<string | null>(null)
@@ -154,13 +156,14 @@ export const AgentWindow = ({
   useLayoutEffect(() => {
     if (state.context.selection) {
       setSearching(false)
+      setShowSchedules(false)
       nearBottom.current = true
       jump.current = null
     }
   }, [state.context])
   useLayoutEffect(() => {
     const element = scroll.current
-    if (!element || collapsed || searching) return
+    if (!element || collapsed || searching || showSchedules) return
     // Dragging out of the sidebar and reflowing a draft can resize the body
     // without a React layout change. Preserve the same reading position then too.
     const observer = new ResizeObserver((entries) => {
@@ -173,10 +176,10 @@ export const AgentWindow = ({
     const transcript = element.querySelector('.agent-transcript')
     if (transcript) observer.observe(transcript)
     return () => observer.disconnect()
-  }, [collapsed, searching])
+  }, [collapsed, searching, showSchedules])
   useLayoutEffect(() => {
     const el = scroll.current
-    if (!el || searching || collapsed) return
+    if (!el || searching || showSchedules || collapsed) return
     if (jump.current) {
       const target = [
         ...el.querySelectorAll<HTMLElement>('[data-message-id], [data-permission-id]'),
@@ -196,13 +199,23 @@ export const AgentWindow = ({
       el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height
       prepend.current = null
     } else el.scrollTop = nearBottom.current ? el.scrollHeight : scrollTop.current
-  }, [messages, view?.status, searching, state.open, collapsed, state.context, docked, dockWidth])
+  }, [
+    messages,
+    view?.status,
+    searching,
+    showSchedules,
+    state.open,
+    collapsed,
+    state.context,
+    docked,
+    dockWidth,
+  ])
   useEffect(() => {
     setHeaderScrolling(false)
     return () => {
       if (headerIdle.current) clearTimeout(headerIdle.current)
     }
-  }, [state.open, collapsed, searching, root])
+  }, [state.open, collapsed, searching, showSchedules, root])
   useEffect(() => {
     if (!highlight) return
     const timer = setTimeout(() => setHighlight(null), 1800)
@@ -274,7 +287,18 @@ export const AgentWindow = ({
     nearBottom.current = false
     setHighlight(id)
     setSearching(false)
+    setShowSchedules(false)
   }
+  const openMessageRef = useRef(openMessage)
+  openMessageRef.current = openMessage
+  useEffect(() => {
+    return window.api.on(IpcChannels.OnAgentFocusMessage, ({ messageId }) => {
+      openAgent()
+      setSearching(false)
+      setShowSchedules(false)
+      void openMessageRef.current(messageId)
+    })
+  }, [])
   const returnLatest = async () => {
     nearBottom.current = true
     setShowLatest(false)
@@ -326,7 +350,7 @@ export const AgentWindow = ({
       data-scrolling={(!collapsed && headerScrolling) || undefined}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !event.defaultPrevented && !event.nativeEvent.isComposing) {
-          if (searching) return
+          if (searching || showSchedules) return
           event.stopPropagation()
           collapse()
         }
@@ -358,6 +382,12 @@ export const AgentWindow = ({
           canAsk={ready && !running}
           onAsk={(query) => submit(t('agent.historyQuestion', { query }), {})}
         />
+      ) : showSchedules ? (
+        <AgentSchedules
+          workspaceRoot={root}
+          onClose={() => setShowSchedules(false)}
+          onJump={(id) => void openMessage(id)}
+        />
       ) : (
         <>
           <div className="agent-head" onPointerDown={drag}>
@@ -381,6 +411,17 @@ export const AgentWindow = ({
                 onClick={() => setPanelMode(docked ? 'floating' : 'docked')}
               >
                 <Icon name={docked ? 'externalLink' : 'panelR'} size={16} />
+              </button>
+              <button
+                className="agent-quiet"
+                aria-label={t('agent.schedules.open')}
+                title={t('agent.schedules.open')}
+                onClick={() => {
+                  scrollTop.current = scroll.current?.scrollTop ?? scrollTop.current
+                  setShowSchedules(true)
+                }}
+              >
+                <Icon name="clock" size={16} />
               </button>
               {
                 <button

@@ -42,6 +42,13 @@ const paths: Record<string, JSX.Element> = {
       <path d="M9 5.5v4l2.5 1.5" strokeLinecap="round" strokeLinejoin="round" />
     </>
   ),
+  clock: (
+    <>
+      <circle cx="9" cy="9" r="6" />
+      <path d="M9 5.5V9l2.5 1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  play: <path d="M6.5 4.5 13.5 9l-7 4.5V4.5Z" strokeLinejoin="round" />,
   refresh: (
     <path d="M3 4.5v4h4M3.5 7a6 6 0 1 1-.2 4" strokeLinecap="round" strokeLinejoin="round" />
   ),
