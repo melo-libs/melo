@@ -20,6 +20,11 @@ import { APPROVAL_TIMEOUT_MS, ApprovalUnavailableError } from './approval'
 
 type ApprovalDecision = Exclude<AgentApproval['status'], 'pending'>
 
+type TurnOutcome = {
+  status: 'succeeded' | 'failed' | 'stopped'
+  error: string | null
+}
+
 interface LiveConversation {
   view: AgentView
   runtime: AgentRuntime | null
@@ -227,11 +232,14 @@ export class AgentService {
     }
     this.trackCompletion(
       live,
-      this.run(live, text, submittedContext, history, controller).catch(() => {
-        live.view.status = 'error'
-        live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
-        this.publish(structuredClone(live.view))
-      }),
+      this.run(live, text, submittedContext, history, controller).then(
+        () => undefined,
+        () => {
+          live.view.status = 'error'
+          live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
+          this.publish(structuredClone(live.view))
+        },
+      ),
     )
     return live.view
   }
@@ -286,17 +294,24 @@ export class AgentService {
       live.view.error = 'AGENT_STORAGE_FAILED'
       throw error
     }
+    const notifyFinish = (outcome: TurnOutcome) => {
+      try {
+        options?.onFinish?.(outcome)
+      } catch (error) {
+        console.error('Scheduled run completion handler failed', error)
+      }
+    }
     this.trackCompletion(
       live,
-      this.run(live, text, {}, [], controller, {
-        scheduled,
-        onFinish: options?.onFinish,
-      }).catch(() => {
-        live.view.status = 'error'
-        live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
-        this.publish(structuredClone(live.view))
-        options?.onFinish?.({ status: 'failed', error: live.view.error })
-      }),
+      this.run(live, text, {}, [], controller, { scheduled }).then(
+        (outcome) => notifyFinish(outcome),
+        () => {
+          live.view.status = 'error'
+          live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
+          this.publish(structuredClone(live.view))
+          notifyFinish({ status: 'failed', error: live.view.error })
+        },
+      ),
     )
     return { view: live.view, triggerMessageId }
   }
@@ -406,54 +421,56 @@ export class AgentService {
     turn: AbortController,
     options?: {
       scheduled?: ScheduledMessageMeta
-      onFinish?: (outcome: {
-        status: 'succeeded' | 'failed' | 'stopped'
-        error: string | null
-      }) => void
     },
-  ): Promise<void> {
+  ): Promise<TurnOutcome> {
     const submitted = live.view.messages.at(-1)!
+    let outcome!: TurnOutcome
     try {
       await this.receiveAttachments(live, submitted, turn.signal)
       const memory = await this.memory.read(live.view.conversation.workspaceRoot)
-      if (turn.signal.aborted) return
-      // A conversation keeps its Harness session across turns, so the model remembers
-      // what it read. Only a new session needs the conversation replayed to it.
-      if (options?.scheduled) {
-        live.taskRuntime = await this.openSession(live, turn, this.createTaskRuntime)
-        if (!live.taskRuntime) return
-        live.view.status = 'running'
-        this.emit(live)
-        await live.taskRuntime.prompt(
-          assembleContext({ text, context, history, memory, fresh: true }),
-          turn.signal,
-        )
-        if (!turn.signal.aborted) live.view.completedTurn = live.turnId
-        return
+      if (!turn.signal.aborted) {
+        // A conversation keeps its Harness session across turns, so the model remembers
+        // what it read. Only a new session needs the conversation replayed to it.
+        if (options?.scheduled) {
+          live.taskRuntime = await this.openSession(live, turn, this.createTaskRuntime)
+          if (live.taskRuntime) {
+            live.view.status = 'running'
+            this.emit(live)
+            await live.taskRuntime.prompt(
+              assembleContext({ text, context, history, memory, fresh: true }),
+              turn.signal,
+            )
+            if (!turn.signal.aborted) live.view.completedTurn = live.turnId
+          }
+        } else {
+          const fresh = !live.runtime || live.runtime.closed || live.stale
+          if (fresh) await this.startSession(live, turn)
+          if (!turn.signal.aborted && live.runtime) {
+            live.view.status = 'running'
+            this.emit(live)
+            const memorySeen = JSON.stringify(memory)
+            const sendMemory = fresh || memorySeen !== live.memorySeen
+            const prompt = assembleContext({
+              text,
+              context,
+              history,
+              memory: sendMemory ? memory : null,
+              fresh,
+              scheduledResults: live.taskResults,
+            })
+            live.taskResults = []
+            // Memory squeezed out by a large request has not reached the session yet.
+            if (sendMemory)
+              live.memorySeen = [memory.user, memory.workspace].every((part) =>
+                prompt.includes(part),
+              )
+                ? memorySeen
+                : null
+            await live.runtime.prompt(prompt, turn.signal)
+            if (!turn.signal.aborted) live.view.completedTurn = live.turnId
+          }
+        }
       }
-      const fresh = !live.runtime || live.runtime.closed || live.stale
-      if (fresh) await this.startSession(live, turn)
-      if (turn.signal.aborted || !live.runtime) return
-      live.view.status = 'running'
-      this.emit(live)
-      const memorySeen = JSON.stringify(memory)
-      const sendMemory = fresh || memorySeen !== live.memorySeen
-      const prompt = assembleContext({
-        text,
-        context,
-        history,
-        memory: sendMemory ? memory : null,
-        fresh,
-        scheduledResults: live.taskResults,
-      })
-      live.taskResults = []
-      // Memory squeezed out by a large request has not reached the session yet.
-      if (sendMemory)
-        live.memorySeen = [memory.user, memory.workspace].every((part) => prompt.includes(part))
-          ? memorySeen
-          : null
-      await live.runtime.prompt(prompt, turn.signal)
-      if (!turn.signal.aborted) live.view.completedTurn = live.turnId
     } catch (error) {
       if (!turn.signal.aborted) {
         live.view.error = error instanceof Error ? error.message : 'Agent request failed'
@@ -512,18 +529,18 @@ export class AgentService {
           }
         }
       } finally {
-        const outcome: 'succeeded' | 'failed' | 'stopped' = stopped
+        const status: TurnOutcome['status'] = stopped
           ? 'stopped'
           : live.view.status === 'error'
             ? 'failed'
             : 'succeeded'
-        const outcomeError = live.view.error
+        outcome = { status, error: live.view.error }
         live.turn = null
         live.unattended = false
         live.view.allowChanges = false
         // The conversation's session did not see this run; its next turn is told the outcome.
         // A failed or stopped run has no final answer, only wherever its output broke off.
-        if (options?.scheduled && live.runtime && outcome === 'succeeded') {
+        if (options?.scheduled && live.runtime && status === 'succeeded') {
           const answer = live.view.messages
             .slice(live.view.messages.indexOf(submitted) + 1)
             .findLast((message) => message.role === 'assistant' && message.content)
@@ -536,13 +553,9 @@ export class AgentService {
         if (live.view.status !== 'error') live.view.status = 'idle'
         this.emit(live, true)
         live.view.messages = live.view.messages.slice(-100)
-        try {
-          options?.onFinish?.({ status: outcome, error: outcomeError })
-        } catch (error) {
-          console.error('Scheduled run completion handler failed', error)
-        }
       }
     }
+    return outcome
   }
 
   private updateFiling(live: LiveConversation, batchId: string): void {

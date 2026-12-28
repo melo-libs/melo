@@ -1228,14 +1228,17 @@ describe('kept harness sessions', () => {
       expect(closeSession).not.toHaveBeenCalled()
     })
 
-    it('still stops the task process when closing the task session fails', async () => {
+    it('still stops the task process and reports failure once when closing the task session fails', async () => {
       const view = service.create(root, 'claude')
       closeTaskSession.mockRejectedValueOnce(new Error('close failed'))
-      const outcomes: string[] = []
+      const outcomes: Array<{ status: string; error: string | null }> = []
       service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, {
-        onFinish: (outcome) => outcomes.push(outcome.status),
+        onFinish: (outcome) => outcomes.push(outcome),
       })
-      await vi.waitFor(() => expect(taskFactory.close).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(outcomes).toHaveLength(1))
+      await vi.waitFor(() => expect(service.running).toBe(false))
+      expect(taskFactory.close).toHaveBeenCalledOnce()
+      expect(outcomes).toEqual([{ status: 'failed', error: 'AGENT_STORAGE_OR_CLEANUP_FAILED' }])
     })
 
     it('stops the task process on suspend', async () => {
