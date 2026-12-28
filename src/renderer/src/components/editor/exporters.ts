@@ -237,8 +237,8 @@ body {
   margin: 0;
   color: var(--ink);
   background: #fff;
-  font-family: 'Source Sans 3', 'Source Sans Pro', 'PingFang SC', 'Microsoft YaHei',
-    -apple-system, sans-serif;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
   font-size: 16px;
   line-height: 1.75;
   -webkit-font-smoothing: antialiased;
@@ -250,7 +250,6 @@ body {
   overflow-wrap: break-word;
 }
 h1, h2, h3, h4 {
-  font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Songti SC', serif;
   font-weight: 600;
   line-height: 1.3;
   color: var(--ink);
@@ -260,7 +259,8 @@ h2 { font-size: 24px; margin: 28px 0 10px; }
 h3 { font-size: 20px; margin: 24px 0 8px; }
 h1.doc-title { margin-top: 0; }
 p { margin: 0 0 16px; }
-a { color: #2563eb; text-underline-offset: 2px; }
+a { color: #2563eb; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 2px; }
 strong { font-weight: 600; }
 mark { background: #fef3c0; padding: 0 2px; }
 blockquote {

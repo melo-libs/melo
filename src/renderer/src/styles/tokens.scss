@@ -8,9 +8,9 @@
   --font-serif: 'Source Serif 4 Variable', 'Source Serif Pro', 'Noto Serif SC', Georgia, serif;
   --font-sans: 'Inter Variable', 'PingFang SC', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'SF Mono', Menlo, monospace;
-  --font-reading:
-    'Source Sans 3 Variable', 'Source Sans 3', 'PingFang SC', -apple-system, BlinkMacSystemFont,
-    sans-serif;
+  /* Note text shares the UI face: Inter's x-height sits level with PingFang,
+     so Latin words and digits do not look small next to hanzi. */
+  --font-reading: var(--font-sans);
 
   /* Type scale — editor body */
   /* Display ladder compressed one notch from the design's 40/32 (title/H1):

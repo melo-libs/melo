@@ -73,13 +73,11 @@
   gap: 3px;
   color: var(--accent);
   font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: var(--accent-line);
+  text-decoration: none;
   text-underline-offset: 3px;
-  transition: text-decoration-color 120ms var(--ease);
 }
 .ed-clip-orig:hover {
-  text-decoration-color: var(--accent);
+  text-decoration: underline;
 }
 .ed-clip-arrow {
   font-size: 13px;
@@ -464,10 +462,10 @@ body.melo-dragging .melo-dropcursor {
 .ed-prose .ProseMirror ol li {
   margin: 0.25em 0;
 }
+/* Numbers read as part of the line: same face, size and ink as the text
+   (a grey, smaller number next to a bold lead-in looked detached). */
 .ed-prose .ProseMirror ol li::marker {
-  color: var(--ink-3);
-  font-family: var(--font-sans);
-  font-size: 0.875em;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -810,15 +808,15 @@ body.melo-dragging .melo-dropcursor {
   border: 1px solid var(--hairline);
   color: var(--ink);
 }
+/* Colour alone marks a link at rest; the underline is the hover cue, as in
+   Agent answers. */
 .ed-prose .ProseMirror a {
   color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: var(--accent-line);
+  text-decoration: none;
   text-underline-offset: 3px;
-  transition: text-decoration-color 120ms var(--ease);
 }
 .ed-prose .ProseMirror a:hover {
-  text-decoration-color: var(--accent);
+  text-decoration: underline;
 }
 /* No horizontal padding (deviation from the design's `0 2px`): padding on an
    inline element adds layout width, so toggling the highlight reflowed the
