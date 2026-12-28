@@ -3123,11 +3123,13 @@ details.agent-tool {
     background: var(--paper-2);
     color: var(--ink);
     font: 13px/20px var(--font-sans);
-    resize: vertical;
     &:focus {
       outline: 2px solid var(--accent-line);
       outline-offset: -1px;
     }
+  }
+  textarea {
+    resize: vertical;
   }
 }
 .agent-schedule-segments {
