@@ -462,10 +462,10 @@ body.melo-dragging .melo-dropcursor {
 .ed-prose .ProseMirror ol li {
   margin: 0.25em 0;
 }
-/* Numbers read as part of the line: same face, size and ink as the text
-   (a grey, smaller number next to a bold lead-in looked detached). */
+/* Numbers match the body face and size, and sit one notch softer in ink
+   so long numbered lists guide the eye without competing with bold lead-ins. */
 .ed-prose .ProseMirror ol li::marker {
-  color: var(--ink);
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 

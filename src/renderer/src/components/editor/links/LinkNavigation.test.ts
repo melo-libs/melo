@@ -3,7 +3,7 @@ import { parseHTML } from 'linkedom'
 import { getSchema } from '@tiptap/core'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { editorExtensions } from '../tiptapExtensions'
-import { handleDocumentLinkClick, selectedLinkHref } from './LinkNavigation'
+import { LinkNavigation, handleDocumentLinkClick, selectedLinkHref } from './LinkNavigation'
 
 import { openDocumentLink } from '../../../lib/documentLinks'
 vi.mock('../../../lib/documentLinks', () => ({ openDocumentLink: vi.fn() }))
@@ -123,5 +123,105 @@ describe('selected link target', () => {
   it('does not show navigation for a plain-text caret or just outside the link', () => {
     expect(selected(2)).toBeNull()
     expect(selected(14)).toBeNull()
+  })
+})
+
+describe('link open hint', () => {
+  function mountHint(html: string, editable = true) {
+    const { document, window } = parseHTML(`<!doctype html><html><body>${html}</body></html>`)
+    Object.defineProperty(window, 'innerWidth', { value: 800, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true })
+    Object.defineProperty(window.HTMLElement.prototype, 'offsetWidth', {
+      value: 96,
+      configurable: true,
+    })
+    Object.defineProperty(window.HTMLElement.prototype, 'offsetHeight', {
+      value: 24,
+      configurable: true,
+    })
+    const dom = document.querySelector('main')! as unknown as HTMLElement
+    const [plugin] = LinkNavigation.config.addProseMirrorPlugins!.call({} as never)
+    const pluginView = plugin.spec.view!({ dom, editable } as never)
+    return { document, window, dom, destroy: () => pluginView.destroy?.() }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows a pixel-snapped hint under the hovered wrapped line after 400ms and hides on dismiss', () => {
+    vi.useFakeTimers()
+    const { document, dom, destroy } = mountHint(
+      '<main><a href="https://example.com">Wrapped link</a></main>',
+    )
+    const link = dom.querySelector('a')! as unknown as HTMLElement
+    link.getClientRects = (() => [
+      { left: 100.4, top: 20.3, bottom: 40.6, right: 200, width: 100, height: 20.3 },
+      { left: 40.7, top: 44.2, bottom: 64.8, right: 150, width: 110, height: 20.6 },
+    ]) as unknown as HTMLElement['getClientRects']
+
+    const over = Object.assign(new document.defaultView!.Event('mouseover', { bubbles: true }), {
+      clientY: 30,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+    })
+    link.dispatchEvent(over)
+    vi.advanceTimersByTime(200)
+    expect(document.querySelector('.link-open-hint')).toBeNull()
+
+    // Moving onto the second line before the delay elapses places the hint under line 2.
+    const move = Object.assign(new document.defaultView!.Event('mousemove', { bubbles: true }), {
+      clientY: 52,
+      metaKey: false,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+    })
+    link.dispatchEvent(move)
+    vi.advanceTimersByTime(200)
+
+    const tip = document.querySelector('.link-open-hint') as HTMLElement | null
+    expect(tip).not.toBeNull()
+    expect(tip!.style.left).toBe('41px')
+    expect(tip!.style.top).toBe('71px')
+
+    document.dispatchEvent(new document.defaultView!.Event('keydown'))
+    expect(document.querySelector('.link-open-hint')).toBeNull()
+
+    destroy()
+  })
+
+  it('skips wikilinks, read-only notes, and modifier hover', () => {
+    vi.useFakeTimers()
+    const { document, dom, destroy } = mountHint(
+      '<main><a class="wikilink" href="https://example.com">Wiki</a><a id="ext" href="https://example.com">Ext</a></main>',
+    )
+    const wiki = dom.querySelector('.wikilink')!
+    const ext = dom.querySelector('#ext')!
+    const makeOver = (metaKey: boolean) =>
+      Object.assign(new document.defaultView!.Event('mouseover', { bubbles: true }), {
+        clientY: 20,
+        metaKey,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+      })
+
+    wiki.dispatchEvent(makeOver(false))
+    vi.advanceTimersByTime(500)
+    expect(document.querySelector('.link-open-hint')).toBeNull()
+
+    ext.dispatchEvent(makeOver(true))
+    vi.advanceTimersByTime(500)
+    expect(document.querySelector('.link-open-hint')).toBeNull()
+    destroy()
+
+    const readOnly = mountHint('<main><a href="https://example.com">Ext</a></main>', false)
+    readOnly.dom.querySelector('a')!.dispatchEvent(makeOver(false))
+    vi.advanceTimersByTime(500)
+    expect(readOnly.document.querySelector('.link-open-hint')).toBeNull()
+    readOnly.destroy()
   })
 })

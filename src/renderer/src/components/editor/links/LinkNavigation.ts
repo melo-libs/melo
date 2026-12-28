@@ -59,6 +59,7 @@ function linkOpenHint(view: EditorView) {
   // Kept after the hint is dismissed so it does not come back until the
   // mouse has left this link.
   let hovered: Element | null = null
+  let lastY = 0
 
   const hide = () => {
     if (timer) clearTimeout(timer)
@@ -66,12 +67,12 @@ function linkOpenHint(view: EditorView) {
     tip?.remove()
     tip = null
   }
-  const show = (link: Element, clientY: number) => {
+  const show = (link: Element) => {
     timer = null
     if (!link.isConnected || !view.editable) return
     // A wrapped link has one box per line; sit under the line being pointed at.
     const line =
-      Array.from(link.getClientRects()).find((r) => clientY >= r.top && clientY <= r.bottom) ??
+      Array.from(link.getClientRects()).find((r) => lastY >= r.top && lastY <= r.bottom) ??
       link.getBoundingClientRect()
     tip = document.createElement('div')
     tip.className = 'link-open-hint'
@@ -81,17 +82,21 @@ function linkOpenHint(view: EditorView) {
     const left = Math.min(line.left, window.innerWidth - tip.offsetWidth - pad)
     const below = line.bottom + 6
     const fits = below + tip.offsetHeight <= window.innerHeight - pad
-    tip.style.left = `${Math.max(pad, left)}px`
-    tip.style.top = `${fits ? below : line.top - 6 - tip.offsetHeight}px`
+    tip.style.left = `${Math.round(Math.max(pad, left))}px`
+    tip.style.top = `${Math.round(fits ? below : Math.max(pad, line.top - 6 - tip.offsetHeight))}px`
+  }
+  const move = (event: MouseEvent) => {
+    if (hovered) lastY = event.clientY
   }
   const over = (event: MouseEvent) => {
     const link = hintableLink(view, event.target)
     if (!link || link === hovered) return
     hide()
     hovered = link
+    lastY = event.clientY
     // With the modifier down the pointer and underline already say it.
     if (navigationModifier(event)) return
-    timer = setTimeout(() => show(link, event.clientY), HINT_DELAY_MS)
+    timer = setTimeout(() => show(link), HINT_DELAY_MS)
   }
   const out = (event: MouseEvent) => {
     if (!hovered || hovered.contains(event.relatedTarget as Node | null)) return
@@ -100,6 +105,7 @@ function linkOpenHint(view: EditorView) {
   }
 
   dom.addEventListener('mouseover', over)
+  dom.addEventListener('mousemove', move)
   dom.addEventListener('mouseout', out)
   dom.addEventListener('mousedown', hide)
   document.addEventListener('keydown', hide)
@@ -107,6 +113,7 @@ function linkOpenHint(view: EditorView) {
   window.addEventListener('blur', hide)
   return () => {
     dom.removeEventListener('mouseover', over)
+    dom.removeEventListener('mousemove', move)
     dom.removeEventListener('mouseout', out)
     dom.removeEventListener('mousedown', hide)
     document.removeEventListener('keydown', hide)
