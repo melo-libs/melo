@@ -165,4 +165,66 @@ describe('TaskScheduler', () => {
       store.close()
     }
   })
+
+  it('keeps a run that was still queued when Melo quit', async () => {
+    let clock = new Date(2026, 11, 22, 8, 55, 0).getTime()
+    const { store } = createFixture(clock)
+    try {
+      const daily = store.save(
+        '/notes',
+        {
+          name: 'Daily',
+          prompt: 'Summarize today',
+          schedule: { kind: 'daily', hour: 9, minute: 0 },
+          missedPolicy: 'run_once',
+          enabled: true,
+        },
+        clock,
+      )
+      const once = store.save(
+        '/notes',
+        {
+          name: 'Once',
+          prompt: 'Run a single time',
+          schedule: { kind: 'once', runAt: new Date(2026, 11, 22, 9, 0, 0).getTime() },
+          missedPolicy: 'run_once',
+          enabled: true,
+        },
+        clock,
+      )
+      const launched: string[] = []
+      const create = (isBusy: () => boolean) =>
+        new TaskScheduler({
+          store,
+          activeWorkspace: () => '/notes',
+          isBusy,
+          canRun: () => true,
+          launch: async (task, trigger, onFinish) => {
+            launched.push(`${task.name}:${trigger}`)
+            onFinish({ status: 'succeeded', error: null })
+            return { conversationId: 'c1', triggerMessageId: 'm1' }
+          },
+          onTasksChanged: () => {},
+          now: () => clock,
+        })
+
+      // 09:00: both are due, but the Agent is answering, so they only wait in the queue.
+      clock = new Date(2026, 11, 22, 9, 0, 0).getTime()
+      const beforeQuit = create(() => true)
+      beforeQuit.check()
+      beforeQuit.stop()
+      expect(launched).toEqual([])
+      expect(store.get(daily.id)?.nextRunAt).toBe(clock)
+      expect(store.get(once.id)?.enabled).toBe(true)
+
+      // 09:30: Melo is opened again and both missed runs are caught up once.
+      clock = new Date(2026, 11, 22, 9, 30, 0).getTime()
+      create(() => false).check()
+      await vi.waitFor(() => expect(launched).toEqual(['Daily:catch-up', 'Once:catch-up']))
+      expect(store.get(daily.id)?.nextRunAt).toBe(new Date(2026, 11, 23, 9, 0, 0).getTime())
+      expect(store.get(once.id)?.enabled).toBe(false)
+    } finally {
+      store.close()
+    }
+  })
 })

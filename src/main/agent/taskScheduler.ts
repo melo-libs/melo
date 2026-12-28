@@ -74,8 +74,14 @@ export class TaskScheduler {
     const tasks = this.options.store.list(workspaceRoot)
     let changed = false
     for (const task of tasks) {
+      // A queued task keeps its slot; re-evaluating it could skip a run that is only waiting.
+      if (this.queue.some((item) => item.taskId === task.id)) continue
       const decision = evaluateDueTask(task, currentMs)
       if (decision.action === 'wait') continue
+      if (decision.action === 'run') {
+        this.enqueue({ taskId: task.id, workspaceRoot, trigger: decision.trigger })
+        continue
+      }
       this.options.store.advanceSchedule(
         task.id,
         decision.nextRunAt,
@@ -83,9 +89,6 @@ export class TaskScheduler {
         currentMs,
       )
       changed = true
-      if (decision.action === 'run') {
-        this.enqueue({ taskId: task.id, workspaceRoot, trigger: decision.trigger })
-      }
     }
     if (changed) {
       this.options.onTasksChanged(workspaceRoot, this.options.store.list(workspaceRoot))
@@ -127,6 +130,13 @@ export class TaskScheduler {
       return
     }
     this.launching = true
+    // The queue lives in memory. Advancing the schedule only now keeps a run that was
+    // still waiting when Melo quit due, so the next launch applies its missed policy.
+    const startedMs = this.now()
+    const due = evaluateDueTask(task, startedMs)
+    if (due.action !== 'wait') {
+      this.options.store.advanceSchedule(task.id, due.nextRunAt, due.disableAfter, startedMs)
+    }
     try {
       let runId: string | null = null
       let triggerMessageId = ''
