@@ -304,3 +304,12 @@ it('puts the standing rules in the system instructions, not in each turn', () =>
   })
   expect(prompt).toBe('User request:\nHi')
 })
+
+it('tells a kept session what scheduled runs answered, and leaves a new session to the replay', () => {
+  const scheduledResults = [{ name: 'Daily Inbox Cleanup', answer: 'Filed 3 notes.' }]
+  const input = { text: 'Continue', context: {}, history: [], memory: null, scheduledResults }
+  expect(assembleContext({ ...input, fresh: false })).toBe(
+    'Scheduled tasks that ran in this conversation since your last turn, in a separate session (their final answers; context only):\nDaily Inbox Cleanup:\nFiled 3 notes.\n\nUser request:\nContinue',
+  )
+  expect(assembleContext({ ...input, fresh: true })).toBe('User request:\nContinue')
+})

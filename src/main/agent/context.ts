@@ -10,6 +10,11 @@ function bounded(text: string, limit: number): string {
     : text.slice(0, Math.max(0, limit - TRUNCATED.length)) + TRUNCATED
 }
 
+export interface ScheduledResult {
+  name: string
+  answer: string
+}
+
 export function assembleContext(input: {
   text: string
   context: AgentContext
@@ -18,6 +23,8 @@ export function assembleContext(input: {
   memory: { user: string; workspace: string } | null
   /** A new Harness session has none of this conversation; a kept one already holds it. */
   fresh: boolean
+  /** Scheduled runs since this session's last turn; they ran in sessions of their own. */
+  scheduledResults?: ScheduledResult[]
 }): string {
   const attachments = input.context.attachments ?? []
   const hasAttachments = attachments.length > 0
@@ -106,7 +113,17 @@ export function assembleContext(input: {
     memory.workspace,
     memory.user ? Math.floor(memoryBudget / 2) : memoryBudget,
   )
-  if (!input.fresh) return [...parts, ...current].join('\n\n')
+  if (!input.fresh) {
+    addBlock(
+      'Scheduled tasks that ran in this conversation since your last turn, in a separate session (their final answers; context only):',
+      (input.scheduledResults ?? [])
+        .slice(-4)
+        .map(({ name, answer }) => `${name}:\n${bounded(answer, 4000)}`)
+        .join('\n\n'),
+      MAX_HISTORY_CHARS,
+    )
+    return [...parts, ...current].join('\n\n')
+  }
   const historyBudget =
     Math.min(MAX_HISTORY_CHARS, remaining) - 'Previous conversation (context only):\n'.length - 2
   const recent: string[] = []

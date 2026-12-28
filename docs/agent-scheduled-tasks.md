@@ -17,9 +17,10 @@ macOS notifications.
 - **Workspace scoping.** Each task belongs to the `workspaceRoot` where it was
   created and only executes while that workspace is open. Returning to a workspace
   immediately checks its tasks for catch-up runs.
-- **Isolated execution context.** Each scheduled run starts a fresh session
-  containing only Shared Memory and the task prompt, avoiding prompt bleed from
-  unrelated interactive chat history.
+- **Isolated execution context.** Each scheduled run starts a session of its own,
+  in a second Harness process, containing only Shared Memory and the task prompt.
+  The conversation's interactive session is left untouched and keeps its context;
+  on the user's next turn it is told the run's final answer, not its steps.
 
 ## Architecture
 

@@ -257,35 +257,36 @@ function createController() {
       },
     },
   )
+  const runtimeOptions: Parameters<typeof createRuntimeFactory>[0] = {
+    environment,
+    codexLauncher,
+    nativePreferences: (provider, signal) => nativeModels.resolve(provider, signal),
+    configuration: (p) => settings.get(p),
+    apiKey: (p) => settings.key(p),
+    imageDirectory: (id) => images.prepare(id),
+    onApiAuthenticationFailed: (configuration, apiKey) => {
+      if (settings.invalidateApiVerification({ ...configuration, apiKey })) {
+        const { provider, baseUrl, model, apiService } = configuration
+        getMainWindow()?.webContents.send(IpcChannels.OnAgentApiVerificationInvalidated, {
+          provider,
+          baseUrl,
+          model,
+          apiService,
+        })
+        getSettingsWindow()?.webContents.send(IpcChannels.OnAgentApiVerificationInvalidated, {
+          provider,
+          baseUrl,
+          model,
+          apiService,
+        })
+      }
+    },
+    tools: (request) => startWorkspaceTools((signal) => workspace.operations(request, signal)),
+  }
   const service = new AgentService(
     store,
     memory,
-    createRuntimeFactory({
-      environment,
-      codexLauncher,
-      nativePreferences: (provider, signal) => nativeModels.resolve(provider, signal),
-      configuration: (p) => settings.get(p),
-      apiKey: (p) => settings.key(p),
-      imageDirectory: (id) => images.prepare(id),
-      onApiAuthenticationFailed: (configuration, apiKey) => {
-        if (settings.invalidateApiVerification({ ...configuration, apiKey })) {
-          const { provider, baseUrl, model, apiService } = configuration
-          getMainWindow()?.webContents.send(IpcChannels.OnAgentApiVerificationInvalidated, {
-            provider,
-            baseUrl,
-            model,
-            apiService,
-          })
-          getSettingsWindow()?.webContents.send(IpcChannels.OnAgentApiVerificationInvalidated, {
-            provider,
-            baseUrl,
-            model,
-            apiService,
-          })
-        }
-      },
-      tools: (request) => startWorkspaceTools((signal) => workspace.operations(request, signal)),
-    }),
+    createRuntimeFactory(runtimeOptions),
     (view) => getMainWindow()?.webContents.send(IpcChannels.OnAgentView, view),
     suspensions,
     (id, conversationId, root) => workspace.undo(id, conversationId, root),
@@ -294,6 +295,8 @@ function createController() {
       notifySettings({ kind: 'running', value })
       if (!value) scheduler.onIdle()
     },
+    // Each factory owns one Harness process; scheduled runs use the second.
+    createRuntimeFactory(runtimeOptions),
   )
   const scheduler = new TaskScheduler({
     store: scheduledStore,
