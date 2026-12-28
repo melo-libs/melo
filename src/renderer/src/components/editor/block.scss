@@ -808,15 +808,12 @@ body.melo-dragging .melo-dropcursor {
   border: 1px solid var(--hairline);
   color: var(--ink);
 }
-/* Colour alone marks a link at rest; the underline is the hover cue, as in
-   Agent answers. */
+/* Colour alone marks a link at rest. The hover underline lives with the
+   navigation cursor in links.scss: it shows only when a click would open. */
 .ed-prose .ProseMirror a {
   color: var(--accent);
   text-decoration: none;
   text-underline-offset: 3px;
-}
-.ed-prose .ProseMirror a:hover {
-  text-decoration: underline;
 }
 /* No horizontal padding (deviation from the design's `0 2px`): padding on an
    inline element adds layout width, so toggling the highlight reflowed the

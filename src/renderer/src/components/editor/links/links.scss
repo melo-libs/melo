@@ -556,3 +556,9 @@
 .ed-prose .ProseMirror[contenteditable='false'] a[href]:not(.wikilink) {
   cursor: pointer;
 }
+/* Underline promises "a click opens this", so it follows the same condition
+   as the pointer: while editing, a plain click only places the caret. */
+.ed-prose .ProseMirror.melo-link-navigation a[href]:not(.wikilink):hover,
+.ed-prose .ProseMirror[contenteditable='false'] a[href]:not(.wikilink):hover {
+  text-decoration: underline;
+}
