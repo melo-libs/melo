@@ -530,7 +530,8 @@ export function connectAgent(): () => void {
   const offView = window.api.on(IpcChannels.OnAgentView, (view) => {
     appStore.set(cacheFilingsAtom, view.messages)
     if (view.conversation.workspaceRoot !== appStore.get(workspacePathAtom)) return
-    if (appStore.get(agentViewAtom)?.conversation.id === view.conversation.id)
+    const current = appStore.get(agentViewAtom)
+    if (!current || current.conversation.id === view.conversation.id)
       appStore.set(agentViewAtom, view)
   })
   const offDocument = window.api.on(IpcChannels.OnAgentDocumentRequest, (request) => {

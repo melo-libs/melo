@@ -237,6 +237,7 @@ export function AgentTranscript({
                           content={message.content}
                           role={message.role}
                           context={message.context}
+                          scheduled={message.scheduled}
                           receipt={message === first ? attachedReceipt : undefined}
                           workspaceRoot={message.workspaceRoot}
                           onOpenFile={(path) => onOpenFile(path, message.workspaceRoot)}

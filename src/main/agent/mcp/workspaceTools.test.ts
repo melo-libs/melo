@@ -53,6 +53,26 @@ beforeEach(async () => {
         workspace: { content: '', revision: 'r1' },
       }),
       writeMemory: async () => ({ revision: 'r2' }),
+      listScheduledTasks: async () => ({ tasks: [] }),
+      saveScheduledTask: async (task) => ({
+        task: {
+          id: task.id ?? '00000000-0000-4000-8000-000000000099',
+          workspaceRoot: '/notes',
+          name: task.name,
+          prompt: task.prompt,
+          schedule: task.schedule,
+          missedPolicy: task.missedPolicy ?? 'run_once',
+          enabled: task.enabled ?? true,
+          provider: task.provider ?? null,
+          nextRunAt: Date.now() + 60_000,
+          lastRunAt: null,
+          lastStatus: null,
+          lastMessageId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+      }),
+      deleteScheduledTask: async (deleted) => ({ deleted }),
     },
   }))
   client = new Client({ name: 'melo-tool-test', version: '1' })

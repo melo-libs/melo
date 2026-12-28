@@ -8,6 +8,7 @@ import {
 } from '../../../shared/smartRules'
 import { SMART_SORTS } from '../../../shared/types/smart'
 import { AGENT_TOOLS, organizationRequestSchema } from '../../../shared/agentCapabilities'
+import { scheduledTaskInputSchema } from '../../../shared/scheduledTasks'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { McpServer as AcpMcpServer } from '@agentclientprotocol/sdk'
@@ -280,6 +281,45 @@ export async function startWorkspaceTools(
         ({ scope, expectedRevision, content }) =>
           result(() => actions.writeMemory(scope, expectedRevision, content)),
       )
+      if (actions.listScheduledTasks)
+        mcp.registerTool(
+          AGENT_TOOLS.listScheduledTasks.name,
+          {
+            description:
+              'List all scheduled tasks in the current Melo workspace with their schedules, next run times, and last status.',
+            inputSchema: {},
+            annotations: { readOnlyHint: AGENT_TOOLS.listScheduledTasks.readOnly },
+          },
+          () => result(() => actions.listScheduledTasks!()),
+        )
+      if (actions.saveScheduledTask)
+        mcp.registerTool(
+          AGENT_TOOLS.saveScheduledTask.name,
+          {
+            description:
+              'Create or update a Melo scheduled task after user approval. Supply an existing id to edit a task, or omit id to create one. Supported schedules: daily (hour 0-23, minute 0-59), weekly (weekdays 1=Mon..7=Sun, hour, minute), interval (everyMinutes >= 15), once (runAt epoch ms).',
+            inputSchema: scheduledTaskInputSchema.shape,
+            annotations: {
+              readOnlyHint: AGENT_TOOLS.saveScheduledTask.readOnly,
+              destructiveHint: true,
+            },
+          },
+          (task) => result(() => actions.saveScheduledTask!(task)),
+        )
+      if (actions.deleteScheduledTask)
+        mcp.registerTool(
+          AGENT_TOOLS.deleteScheduledTask.name,
+          {
+            description:
+              'Delete a Melo scheduled task by ID after user approval. Read existing tasks with melo_list_scheduled_tasks first.',
+            inputSchema: { id: z.string().uuid() },
+            annotations: {
+              readOnlyHint: AGENT_TOOLS.deleteScheduledTask.readOnly,
+              destructiveHint: true,
+            },
+          },
+          ({ id }) => result(() => actions.deleteScheduledTask!(id)),
+        )
     }
     return mcp
   }

@@ -2,12 +2,19 @@ import type { AgentContext, AgentMessage } from '../../shared/types/agent'
 
 export const MAX_CONTEXT_CHARS = 64_000
 const MAX_HISTORY_CHARS = 16_000
+/** Scheduled runs a conversation session is told about on its next turn. */
+export const MAX_SCHEDULED_RESULTS = 4
 const TRUNCATED = '\n[Truncated to fit the context budget.]'
 
 function bounded(text: string, limit: number): string {
   return text.length <= limit
     ? text
     : text.slice(0, Math.max(0, limit - TRUNCATED.length)) + TRUNCATED
+}
+
+export interface ScheduledResult {
+  name: string
+  answer: string
 }
 
 export function assembleContext(input: {
@@ -18,6 +25,8 @@ export function assembleContext(input: {
   memory: { user: string; workspace: string } | null
   /** A new Harness session has none of this conversation; a kept one already holds it. */
   fresh: boolean
+  /** Scheduled runs since this session's last turn; they ran in sessions of their own. */
+  scheduledResults?: ScheduledResult[]
 }): string {
   const attachments = input.context.attachments ?? []
   const hasAttachments = attachments.length > 0
@@ -106,7 +115,17 @@ export function assembleContext(input: {
     memory.workspace,
     memory.user ? Math.floor(memoryBudget / 2) : memoryBudget,
   )
-  if (!input.fresh) return [...parts, ...current].join('\n\n')
+  if (!input.fresh) {
+    addBlock(
+      'Scheduled tasks that ran in this conversation since your last turn, in a separate session (their final answers; context only):',
+      (input.scheduledResults ?? [])
+        .slice(-MAX_SCHEDULED_RESULTS)
+        .map(({ name, answer }) => `${name}:\n${bounded(answer, 4000)}`)
+        .join('\n\n'),
+      MAX_HISTORY_CHARS,
+    )
+    return [...parts, ...current].join('\n\n')
+  }
   const historyBudget =
     Math.min(MAX_HISTORY_CHARS, remaining) - 'Previous conversation (context only):\n'.length - 2
   const recent: string[] = []

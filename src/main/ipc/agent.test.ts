@@ -64,6 +64,8 @@ const {
 vi.mock('electron', () => ({
   app: { getPath: () => '/fixture', getAppPath: () => '/fixture', on: vi.fn() },
   ipcMain: { on: vi.fn(), handle: vi.fn() },
+  powerMonitor: { on: vi.fn() },
+  Notification: { isSupported: () => false },
 }))
 vi.mock('node:fs', () => ({ mkdirSync: vi.fn() }))
 vi.mock('../libs/agentImage', () => ({
@@ -148,6 +150,16 @@ vi.mock('../agent/storage/conversationStore', () => ({
   },
 }))
 vi.mock('../agent/storage/fileIntake', () => ({ FileIntake: class {} }))
+vi.mock('../agent/storage/scheduledTaskStore', () => ({
+  ScheduledTaskStore: class {
+    list = vi.fn(() => [])
+    get = vi.fn(() => null)
+    save = vi.fn()
+    setEnabled = vi.fn()
+    delete = vi.fn(() => true)
+    close = vi.fn()
+  },
+}))
 vi.mock('../agent/storage/memory', () => ({ MemoryService: class {} }))
 vi.mock('../agent/workspace/documentAccess', () => ({ DocumentAccess: class {} }))
 vi.mock('../agent/workspace/changeJournal', () => ({

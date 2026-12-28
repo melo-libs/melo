@@ -1,4 +1,5 @@
 import { smartViewSchema } from './smartRules'
+import { scheduledTaskInputSchema } from './scheduledTasks'
 import { z } from 'zod'
 
 // Retained to render resource grants already stored in conversation history.
@@ -28,6 +29,9 @@ export const AGENT_TOOLS = {
   saveSmartFolder: { name: 'melo_save_smart_folder', readOnly: false },
   readMemory: { name: 'melo_read_memory', readOnly: true },
   writeMemory: { name: 'melo_write_memory', readOnly: false },
+  listScheduledTasks: { name: 'melo_list_scheduled_tasks', readOnly: true },
+  saveScheduledTask: { name: 'melo_save_scheduled_task', readOnly: false },
+  deleteScheduledTask: { name: 'melo_delete_scheduled_task', readOnly: false },
 } as const
 
 export type AgentToolName = (typeof AGENT_TOOLS)[keyof typeof AGENT_TOOLS]['name']
@@ -91,6 +95,15 @@ export const agentOperationSchema = z.discriminatedUnion('kind', [
     content: z.string(),
   }),
   z.object({
+    kind: z.literal('scheduled-task-save'),
+    task: scheduledTaskInputSchema,
+  }),
+  z.object({
+    kind: z.literal('scheduled-task-delete'),
+    id: z.string().uuid(),
+    name: z.string(),
+  }),
+  z.object({
     kind: z.literal('native'),
     title: z.string(),
     detail: z.string(),
@@ -109,6 +122,8 @@ export const AGENT_OPERATIONS = {
   move: { label: 'moveFile', approve: 'move', allowRun: true },
   trash: { label: 'trashFile', approve: 'trash', allowRun: true },
   memory: { label: 'updateMemory', approve: 'save', allowRun: false },
+  'scheduled-task-save': { label: 'saveScheduledTask', approve: 'save', allowRun: false },
+  'scheduled-task-delete': { label: 'deleteScheduledTask', approve: 'delete', allowRun: false },
   native: { label: null, approve: null, allowRun: false },
 } as const
 
@@ -120,6 +135,10 @@ export function operationLocation(operation: AgentOperation): string {
       return operation.destination
     case 'memory':
       return operation.scope
+    case 'scheduled-task-save':
+      return operation.task.name
+    case 'scheduled-task-delete':
+      return operation.name
     case 'native':
       return operation.detail
     default:

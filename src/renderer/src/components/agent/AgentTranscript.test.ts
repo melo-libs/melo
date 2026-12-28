@@ -1051,3 +1051,56 @@ it('opens the answer with the process line instead of splitting the reply around
   expect(html.indexOf('agent-activity-head')).toBeLessThan(html.indexOf('INTRO'))
   expect(html.indexOf('INTRO')).toBeLessThan(html.indexOf('DONE'))
 })
+
+it('renders scheduled task trigger messages as a quiet collapsible header and supports scheduled task approvals', () => {
+  const scheduled = {
+    ...base,
+    id: 'sched-1',
+    sequence: 1,
+    role: 'user' as const,
+    content: 'Organize Inbox notes every night',
+    scheduled: {
+      taskId: '11111111-1111-4111-8111-111111111111',
+      taskName: 'Daily Inbox Cleanup',
+      trigger: 'scheduled' as const,
+    },
+  }
+  const reply = {
+    ...base,
+    id: 'reply-1',
+    sequence: 2,
+    role: 'assistant' as const,
+    content: 'All sorted.',
+  }
+  const html = transcript([scheduled, reply])
+  expect(html).toContain('agent-scheduled')
+  expect(html).toContain('Daily Inbox Cleanup')
+  expect(html).toContain('agent.schedules.trigger.scheduled')
+  expect(html).not.toContain('agent-user-text')
+
+  const approvalHtml = renderToStaticMarkup(
+    createElement(AgentPermission, {
+      active: true,
+      busy: false,
+      workspaceName: 'notes',
+      onRespond: () => {},
+      permission: {
+        id: 'perm-sched',
+        status: 'pending',
+        operation: {
+          kind: 'scheduled-task-save',
+          task: {
+            name: 'Weekly Digest',
+            prompt: 'Summarize recent notes',
+            schedule: { kind: 'weekly', weekdays: [5], hour: 17, minute: 0 },
+            missedPolicy: 'run_once',
+            enabled: true,
+          },
+        },
+      },
+    }),
+  )
+  expect(approvalHtml).toContain('agent.actions.saveScheduledTask')
+  expect(approvalHtml).toContain('Weekly Digest')
+  expect(approvalHtml).toContain('Summarize recent notes')
+})

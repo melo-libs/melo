@@ -1008,4 +1008,242 @@ describe('kept harness sessions', () => {
     await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(4))
     expect(prompt.mock.calls[3][0]).toContain('(empty: earlier memory was removed)')
   })
+
+  it('runs scheduled tasks in an isolated session, auto-approves managed edits, and declines unmanaged native prompts fast', async () => {
+    const decisions: boolean[] = []
+    let authorize!: Parameters<typeof factory>[0]['authorize']
+    factory.mockImplementation(async (request) => {
+      authorize = request.authorize
+      return {
+        prompt: async (text: string) => {
+          prompt(text)
+          if (text.includes('Organize Inbox')) {
+            decisions.push(
+              await authorize({
+                kind: 'create-note',
+                path: 'Digest.md',
+                content: '# Digest',
+              }),
+            )
+            decisions.push(
+              await authorize({
+                kind: 'native',
+                title: 'Run shell command',
+                detail: JSON.stringify({ command: 'rm -rf /tmp/foo' }),
+              }),
+            )
+          }
+          request.onEvent({ type: 'text', text: 'Done.' })
+        },
+        close: vi.fn(async () => {}),
+        closed: false,
+      }
+    })
+    const view = service.create(root, 'claude')
+    service.send(view.conversation.id, 'Casual chat about coffee', {})
+    await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+    const outcomes: { status: string; error: string | null }[] = []
+    const { triggerMessageId } = service.sendScheduled(
+      view.conversation.id,
+      'Organize Inbox',
+      {
+        taskId: '11111111-1111-4111-8111-111111111111',
+        taskName: 'Daily Inbox Cleanup',
+        trigger: 'scheduled',
+      },
+      { onFinish: (outcome) => outcomes.push(outcome) },
+    )
+    await vi.waitFor(() => expect(outcomes).toHaveLength(1))
+    expect(outcomes[0]).toEqual({ status: 'succeeded', error: null })
+    expect(decisions).toEqual([true, false])
+    expect(view.allowChanges).toBe(false)
+    expect(view.permission).toBeNull()
+    // Scheduled run starts fresh without previous casual chat history.
+    expect(prompt.mock.calls[1][0]).not.toContain('Casual chat about coffee')
+    expect(
+      view.messages.find((message) => message.id === triggerMessageId)?.scheduled?.taskName,
+    ).toBe('Daily Inbox Cleanup')
+  })
+
+  describe('scheduled run sessions', () => {
+    const meta = {
+      taskId: '11111111-1111-4111-8111-111111111111',
+      taskName: 'Daily Inbox Cleanup',
+      trigger: 'scheduled' as const,
+    }
+    let closeSession: ReturnType<typeof vi.fn>
+    let closeTaskSession: ReturnType<typeof vi.fn>
+    let taskPrompt: ReturnType<typeof vi.fn>
+    let taskFactory: ReturnType<typeof vi.fn<RuntimeFactory>> & { close?: () => Promise<void> }
+    beforeEach(() => {
+      closeSession = vi.fn(async () => {})
+      closeTaskSession = vi.fn(async () => {})
+      factory.mockImplementation(async (value) => {
+        request = value
+        return { prompt, close: closeSession, closed: false }
+      })
+      taskPrompt = vi.fn(async () => {})
+      taskFactory = vi.fn<RuntimeFactory>(async (value) => ({
+        prompt: async (text, signal) => {
+          await taskPrompt(text, signal)
+          value.onEvent({ type: 'text', text: 'Filed 3 notes.' })
+        },
+        close: closeTaskSession,
+        closed: false,
+      }))
+      taskFactory.close = vi.fn(async () => {})
+      service = new AgentService(
+        store,
+        memory,
+        factory,
+        () => {},
+        new Set(),
+        undefined,
+        undefined,
+        undefined,
+        taskFactory,
+      )
+    })
+
+    it('keeps the conversation session across a scheduled run and tells it the outcome once', async () => {
+      const view = service.create(root, 'claude')
+      service.send(view.conversation.id, 'Casual chat about coffee', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+      const outcomes: string[] = []
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, {
+        onFinish: (outcome) => outcomes.push(outcome.status),
+      })
+      await vi.waitFor(() => expect(outcomes).toEqual(['succeeded']))
+      expect(taskPrompt.mock.calls[0][0]).not.toContain('Casual chat about coffee')
+      expect(closeTaskSession).toHaveBeenCalledOnce()
+      expect(taskFactory.close).toHaveBeenCalledOnce()
+      expect(closeSession).not.toHaveBeenCalled()
+
+      service.send(view.conversation.id, 'Back to chat', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+      expect(factory).toHaveBeenCalledOnce()
+      expect(prompt.mock.calls[1][0]).toContain('Daily Inbox Cleanup:\nFiled 3 notes.')
+      expect(prompt.mock.calls[1][0]).not.toContain('Previous conversation')
+
+      service.send(view.conversation.id, 'And again', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+      expect(prompt.mock.calls[2][0]).not.toContain('Filed 3 notes.')
+    })
+
+    it('replays a scheduled run with the conversation when no session was kept', async () => {
+      const view = service.create(root, 'claude')
+      const outcomes: string[] = []
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, {
+        onFinish: (outcome) => outcomes.push(outcome.status),
+      })
+      await vi.waitFor(() => expect(outcomes).toEqual(['succeeded']))
+      expect(factory).not.toHaveBeenCalled()
+
+      service.send(view.conversation.id, 'What did the task do?', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+      expect(prompt.mock.calls[0][0]).toContain('Previous conversation')
+      expect(prompt.mock.calls[0][0]).toContain('Filed 3 notes.')
+      expect(prompt.mock.calls[0][0]).not.toContain('in a separate session')
+    })
+
+    it('closes only the scheduled session when a scheduled run fails or is stopped', async () => {
+      const view = service.create(root, 'claude')
+      service.send(view.conversation.id, 'Casual chat about coffee', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+      const outcomes: string[] = []
+      const onFinish = (outcome: { status: string }) => outcomes.push(outcome.status)
+      taskPrompt.mockRejectedValueOnce(new Error('Harness lost'))
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, { onFinish })
+      await vi.waitFor(() => expect(outcomes).toEqual(['failed']))
+
+      taskPrompt.mockImplementationOnce(
+        (_text: string, signal: AbortSignal) =>
+          new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve())),
+      )
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, { onFinish })
+      await vi.waitFor(() => expect(taskPrompt).toHaveBeenCalledTimes(2))
+      await service.cancel(view.conversation.id)
+      expect(outcomes).toEqual(['failed', 'stopped'])
+      expect(closeTaskSession).toHaveBeenCalledTimes(2)
+      expect(closeSession).not.toHaveBeenCalled()
+
+      service.send(view.conversation.id, 'Back to chat', {})
+      await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
+      expect(factory).toHaveBeenCalledOnce()
+    })
+
+    it('tells the conversation only about runs that succeeded, and only the latest few', async () => {
+      const view = service.create(root, 'claude')
+      service.send(view.conversation.id, 'Casual chat about coffee', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+      const outcomes: string[] = []
+      const onFinish = (outcome: { status: string }) => outcomes.push(outcome.status)
+      taskFactory.mockImplementationOnce(async (value) => ({
+        prompt: async () => {
+          value.onEvent({ type: 'text', text: 'Half a sentence before the' })
+          throw new Error('Harness lost')
+        },
+        close: closeTaskSession,
+        closed: false,
+      }))
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, { onFinish })
+      await vi.waitFor(() => expect(outcomes).toEqual(['failed']))
+      for (let run = 1; run <= 5; run++) {
+        taskFactory.mockImplementationOnce(async (value) => ({
+          prompt: async () => value.onEvent({ type: 'text', text: `Run ${run} done.` }),
+          close: closeTaskSession,
+          closed: false,
+        }))
+        service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, { onFinish })
+        await vi.waitFor(() => expect(outcomes).toHaveLength(run + 1))
+      }
+
+      service.send(view.conversation.id, 'Back to chat', {})
+      await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
+      const sent = prompt.mock.calls[1][0]
+      expect(sent).not.toContain('Half a sentence')
+      expect(sent).not.toContain('Run 1 done.')
+      expect(sent).toContain('Run 2 done.')
+      expect(sent).toContain('Run 5 done.')
+    })
+
+    it('leaves the conversation session alone when a scheduled run is stopped while connecting', async () => {
+      const view = service.create(root, 'claude')
+      service.send(view.conversation.id, 'Casual chat about coffee', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+      taskFactory.mockImplementationOnce(
+        (value) =>
+          new Promise((_resolve, reject) =>
+            value.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          ),
+      )
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, {})
+      await vi.waitFor(() => expect(taskFactory).toHaveBeenCalledOnce())
+      await service.cancel(view.conversation.id, 'expired', false)
+      expect(closeSession).not.toHaveBeenCalled()
+    })
+
+    it('still stops the task process and reports failure once when closing the task session fails', async () => {
+      const view = service.create(root, 'claude')
+      closeTaskSession.mockRejectedValueOnce(new Error('close failed'))
+      const outcomes: Array<{ status: string; error: string | null }> = []
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, {
+        onFinish: (outcome) => outcomes.push(outcome),
+      })
+      await vi.waitFor(() => expect(outcomes).toHaveLength(1))
+      await vi.waitFor(() => expect(service.running).toBe(false))
+      expect(taskFactory.close).toHaveBeenCalledOnce()
+      expect(outcomes).toEqual([{ status: 'failed', error: 'AGENT_STORAGE_OR_CLEANUP_FAILED' }])
+    })
+
+    it('stops the task process on suspend', async () => {
+      await service.suspend()
+      expect(taskFactory.close).toHaveBeenCalledOnce()
+    })
+  })
 })

@@ -9,15 +9,21 @@ import type {
   AgentMessage,
   AgentProvider,
   AgentView,
+  ScheduledMessageMeta,
 } from '../../shared/types/agent'
 import type { AgentRuntime, RuntimeFactory, RuntimeEvent } from './agentTypes'
 import { ConversationStore } from './storage/conversationStore'
 import { MemoryService } from './storage/memory'
-import { assembleContext } from './context'
+import { assembleContext, MAX_SCHEDULED_RESULTS, type ScheduledResult } from './context'
 import type { AttachmentReceipt } from '../../shared/agentAttachments'
 import { APPROVAL_TIMEOUT_MS, ApprovalUnavailableError } from './approval'
 
 type ApprovalDecision = Exclude<AgentApproval['status'], 'pending'>
+
+type TurnOutcome = {
+  status: 'succeeded' | 'failed' | 'stopped'
+  error: string | null
+}
 
 interface LiveConversation {
   view: AgentView
@@ -35,6 +41,12 @@ interface LiveConversation {
   memorySeen: string | null
   /** The conversation's model changed; its next turn starts a new session. */
   stale: boolean
+  /** Unattended scheduled turn: auto-allows managed changes and declines unmanaged prompts fast. */
+  unattended: boolean
+  /** A scheduled run's own session; the conversation's session stays as the user left it. */
+  taskRuntime: AgentRuntime | null
+  /** Final answers of scheduled runs the conversation's session has not been told about. */
+  taskResults: ScheduledResult[]
 }
 
 // How long a stopped turn may take to wind down before its session is closed instead.
@@ -62,6 +74,8 @@ export class AgentService {
       signal: AbortSignal,
     ) => Promise<AgentAttachment>,
     private readonly onRunningChange?: (running: boolean) => void,
+    /** A second Harness process, so a scheduled run never takes the conversation's session. */
+    private readonly createTaskRuntime: RuntimeFactory = createRuntime,
   ) {}
 
   private trackCompletion(live: LiveConversation, operation: Promise<void>): Promise<void> {
@@ -117,6 +131,9 @@ export class AgentService {
         turnId: '',
         memorySeen: null,
         stale: false,
+        unattended: false,
+        taskRuntime: null,
+        taskResults: [],
       }
       this.live.set(id, live)
     }
@@ -215,13 +232,88 @@ export class AgentService {
     }
     this.trackCompletion(
       live,
-      this.run(live, text, submittedContext, history, controller).catch(() => {
-        live.view.status = 'error'
-        live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
-        this.publish(structuredClone(live.view))
-      }),
+      this.run(live, text, submittedContext, history, controller).then(
+        () => undefined,
+        () => {
+          live.view.status = 'error'
+          live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
+          this.publish(structuredClone(live.view))
+        },
+      ),
     )
     return live.view
+  }
+
+  sendScheduled(
+    id: string,
+    text: string,
+    scheduled: ScheduledMessageMeta,
+    options?: {
+      onFinish?: (outcome: {
+        status: 'succeeded' | 'failed' | 'stopped'
+        error: string | null
+      }) => void
+    },
+  ): { view: AgentView; triggerMessageId: string } {
+    this.assertAvailable()
+    this.open(id)
+    const live = this.live.get(id)!
+    if (live.turn || live.completion || !['idle', 'error'].includes(live.view.status))
+      throw new Error('A turn is already running in this conversation')
+    const controller = new AbortController()
+    live.turn = controller
+    live.approvalFailure = null
+    live.turnId = randomUUID()
+    // Scheduled runs get a session of their own and auto-approve reversible Melo tools.
+    live.unattended = true
+    live.view.allowChanges = true
+    live.view.completedTurn = undefined
+    live.view.error = null
+    live.view.status = 'connecting'
+    const triggerMessageId = randomUUID()
+    live.view.messages.push({
+      id: triggerMessageId,
+      role: 'user',
+      content: text,
+      context: {},
+      scheduled,
+      createdAt: Date.now(),
+    })
+    live.dirtyMessages.add(triggerMessageId)
+    if (!live.view.conversation.title)
+      live.view.conversation.title = scheduled.taskName.slice(0, 60)
+    live.view.conversation.updatedAt = Date.now()
+    try {
+      this.emit(live, true)
+    } catch (error) {
+      live.turn = null
+      live.unattended = false
+      live.view.allowChanges = false
+      live.dirtyMessages.delete(live.view.messages.pop()!.id)
+      live.view.status = 'error'
+      live.view.error = 'AGENT_STORAGE_FAILED'
+      throw error
+    }
+    const notifyFinish = (outcome: TurnOutcome) => {
+      try {
+        options?.onFinish?.(outcome)
+      } catch (error) {
+        console.error('Scheduled run completion handler failed', error)
+      }
+    }
+    this.trackCompletion(
+      live,
+      this.run(live, text, {}, [], controller, { scheduled }).then(
+        (outcome) => notifyFinish(outcome),
+        () => {
+          live.view.status = 'error'
+          live.view.error = 'AGENT_STORAGE_OR_CLEANUP_FAILED'
+          this.publish(structuredClone(live.view))
+          notifyFinish({ status: 'failed', error: live.view.error })
+        },
+      ),
+    )
+    return { view: live.view, triggerMessageId }
   }
 
   private async receiveAttachments(
@@ -275,20 +367,32 @@ export class AgentService {
     live.runtime = null
     live.stale = false
     live.memorySeen = null
+    // A new session is replayed the recent conversation, scheduled runs included.
+    live.taskResults = []
     // One Harness process serves every conversation; release sessions others keep idle.
+    // A scheduled turn runs in its own process and leaves its conversation's session idle.
     for (const other of this.live.values()) {
-      if (other === live || !other.runtime || other.turn) continue
+      if (other === live || !other.runtime || (other.turn && !other.unattended)) continue
       const runtime = other.runtime
       other.runtime = null
       // Another conversation's cleanup must not fail this turn; a failed release
       // already discards the Harness process, and this turn starts a new one.
       await runtime.close().catch((error) => console.error('Harness session release failed', error))
     }
+    live.runtime = await this.openSession(live, turn, this.createRuntime)
+  }
+
+  private async openSession(
+    live: LiveConversation,
+    turn: AbortController,
+    createRuntime: RuntimeFactory,
+  ): Promise<AgentRuntime | null> {
     const startup = new AbortController()
     const abort = () => startup.abort()
     turn.signal.addEventListener('abort', abort, { once: true })
+    let runtime: AgentRuntime
     try {
-      live.runtime = await this.createRuntime({
+      runtime = await createRuntime({
         signal: startup.signal,
         isActive: () => this.suspensions.size === 0 && !!live.turn && !live.turn.signal.aborted,
         conversation: live.view.conversation,
@@ -304,10 +408,9 @@ export class AgentService {
     } finally {
       turn.signal.removeEventListener('abort', abort)
     }
-    if (turn.signal.aborted) {
-      await live.runtime.close()
-      live.runtime = null
-    }
+    if (!turn.signal.aborted) return runtime
+    await runtime.close()
+    return null
   }
 
   private async run(
@@ -316,35 +419,58 @@ export class AgentService {
     context: AgentContext,
     history: AgentMessage[],
     turn: AbortController,
-  ): Promise<void> {
+    options?: {
+      scheduled?: ScheduledMessageMeta
+    },
+  ): Promise<TurnOutcome> {
+    const submitted = live.view.messages.at(-1)!
+    let outcome!: TurnOutcome
     try {
-      const submitted = live.view.messages.at(-1)!
       await this.receiveAttachments(live, submitted, turn.signal)
       const memory = await this.memory.read(live.view.conversation.workspaceRoot)
-      if (turn.signal.aborted) return
-      // A conversation keeps its Harness session across turns, so the model remembers
-      // what it read. Only a new session needs the conversation replayed to it.
-      const fresh = !live.runtime || live.runtime.closed || live.stale
-      if (fresh) await this.startSession(live, turn)
-      if (turn.signal.aborted || !live.runtime) return
-      live.view.status = 'running'
-      this.emit(live)
-      const memorySeen = JSON.stringify(memory)
-      const sendMemory = fresh || memorySeen !== live.memorySeen
-      const prompt = assembleContext({
-        text,
-        context,
-        history,
-        memory: sendMemory ? memory : null,
-        fresh,
-      })
-      // Memory squeezed out by a large request has not reached the session yet.
-      if (sendMemory)
-        live.memorySeen = [memory.user, memory.workspace].every((part) => prompt.includes(part))
-          ? memorySeen
-          : null
-      await live.runtime.prompt(prompt, turn.signal)
-      if (!turn.signal.aborted) live.view.completedTurn = live.turnId
+      if (!turn.signal.aborted) {
+        // A conversation keeps its Harness session across turns, so the model remembers
+        // what it read. Only a new session needs the conversation replayed to it.
+        if (options?.scheduled) {
+          live.taskRuntime = await this.openSession(live, turn, this.createTaskRuntime)
+          if (live.taskRuntime) {
+            live.view.status = 'running'
+            this.emit(live)
+            await live.taskRuntime.prompt(
+              assembleContext({ text, context, history, memory, fresh: true }),
+              turn.signal,
+            )
+            if (!turn.signal.aborted) live.view.completedTurn = live.turnId
+          }
+        } else {
+          const fresh = !live.runtime || live.runtime.closed || live.stale
+          if (fresh) await this.startSession(live, turn)
+          if (!turn.signal.aborted && live.runtime) {
+            live.view.status = 'running'
+            this.emit(live)
+            const memorySeen = JSON.stringify(memory)
+            const sendMemory = fresh || memorySeen !== live.memorySeen
+            const prompt = assembleContext({
+              text,
+              context,
+              history,
+              memory: sendMemory ? memory : null,
+              fresh,
+              scheduledResults: live.taskResults,
+            })
+            live.taskResults = []
+            // Memory squeezed out by a large request has not reached the session yet.
+            if (sendMemory)
+              live.memorySeen = [memory.user, memory.workspace].every((part) =>
+                prompt.includes(part),
+              )
+                ? memorySeen
+                : null
+            await live.runtime.prompt(prompt, turn.signal)
+            if (!turn.signal.aborted) live.view.completedTurn = live.turnId
+          }
+        }
+      }
     } catch (error) {
       if (!turn.signal.aborted) {
         live.view.error = error instanceof Error ? error.message : 'Agent request failed'
@@ -354,9 +480,12 @@ export class AgentService {
       // wait first or a disconnected harness can deadlock its own cleanup.
       turn.abort()
       live.permission?.('expired')
-      const runtime = live.runtime
-      live.runtime = null
-      if (runtime) await runtime.close()
+      // A scheduled run's session is closed below; the conversation's own is not its to close.
+      if (!options?.scheduled) {
+        const runtime = live.runtime
+        live.runtime = null
+        if (runtime) await runtime.close()
+      }
     } finally {
       // An abort without a recorded error means the user stopped the turn (or the
       // workspace closed under it); leave a record of where it ended.
@@ -388,14 +517,45 @@ export class AgentService {
           await live.runtime.close()
           live.runtime = null
         }
+        if (options?.scheduled) {
+          const runtime = live.taskRuntime
+          live.taskRuntime = null
+          try {
+            await runtime?.close()
+          } finally {
+            // The task's process has no later turn to stay warm for.
+            if (this.createTaskRuntime !== this.createRuntime)
+              await this.createTaskRuntime.close?.()
+          }
+        }
       } finally {
+        const status: TurnOutcome['status'] = stopped
+          ? 'stopped'
+          : live.view.status === 'error'
+            ? 'failed'
+            : 'succeeded'
+        outcome = { status, error: live.view.error }
         live.turn = null
+        live.unattended = false
         live.view.allowChanges = false
+        // The conversation's session did not see this run; its next turn is told the outcome.
+        // A failed or stopped run has no final answer, only wherever its output broke off.
+        if (options?.scheduled && live.runtime && status === 'succeeded') {
+          const answer = live.view.messages
+            .slice(live.view.messages.indexOf(submitted) + 1)
+            .findLast((message) => message.role === 'assistant' && message.content)
+          if (answer)
+            live.taskResults = [
+              ...live.taskResults,
+              { name: options.scheduled.taskName, answer: answer.content },
+            ].slice(-MAX_SCHEDULED_RESULTS)
+        }
         if (live.view.status !== 'error') live.view.status = 'idle'
         this.emit(live, true)
         live.view.messages = live.view.messages.slice(-100)
       }
     }
+    return outcome
   }
 
   private updateFiling(live: LiveConversation, batchId: string): void {
@@ -503,6 +663,8 @@ export class AgentService {
     const result = live.permissionQueue.then(async () => {
       if (!live.turn || live.turn.signal.aborted || signal?.aborted) return false
       if (AGENT_OPERATIONS[operation.kind].allowRun && live.view.allowChanges) return true
+      // Unattended scheduled runs never block waiting on a modal approval for unmanaged operations.
+      if (live.unattended) return false
       if (live.approvalFailure) throw new ApprovalUnavailableError(live.approvalFailure)
       live.view.status = 'awaiting-permission'
       const approval: AgentApproval = {
@@ -651,6 +813,8 @@ export class AgentService {
       await live.completion
       return
     }
+    // A scheduled run still opening its session has no taskRuntime yet.
+    const scheduled = live.unattended
     live.permission?.(approvalStatus)
     live.turn.abort()
     // Aborting asks the Harness to stop and keeps the session. An agent that ignores
@@ -665,8 +829,12 @@ export class AgentService {
       ]))
     clearTimeout(grace)
     if (!stopped) {
-      await live.runtime?.close()
-      live.runtime = null
+      // The turn's own cleanup releases a scheduled run's session once it is closed.
+      if (scheduled) await live.taskRuntime?.close()
+      else {
+        await live.runtime?.close()
+        live.runtime = null
+      }
     }
     await live.completion
   }
@@ -682,7 +850,11 @@ export class AgentService {
       }),
     )
     this.live.clear()
-    await this.createRuntime.close?.()
+    try {
+      if (this.createTaskRuntime !== this.createRuntime) await this.createTaskRuntime.close?.()
+    } finally {
+      await this.createRuntime.close?.()
+    }
   }
 
   private emit(live: LiveConversation, persist = false): void {
