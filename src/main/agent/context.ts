@@ -2,6 +2,8 @@ import type { AgentContext, AgentMessage } from '../../shared/types/agent'
 
 export const MAX_CONTEXT_CHARS = 64_000
 const MAX_HISTORY_CHARS = 16_000
+/** Scheduled runs a conversation session is told about on its next turn. */
+export const MAX_SCHEDULED_RESULTS = 4
 const TRUNCATED = '\n[Truncated to fit the context budget.]'
 
 function bounded(text: string, limit: number): string {
@@ -117,7 +119,7 @@ export function assembleContext(input: {
     addBlock(
       'Scheduled tasks that ran in this conversation since your last turn, in a separate session (their final answers; context only):',
       (input.scheduledResults ?? [])
-        .slice(-4)
+        .slice(-MAX_SCHEDULED_RESULTS)
         .map(({ name, answer }) => `${name}:\n${bounded(answer, 4000)}`)
         .join('\n\n'),
       MAX_HISTORY_CHARS,

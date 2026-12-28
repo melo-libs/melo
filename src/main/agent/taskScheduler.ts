@@ -12,6 +12,8 @@ interface QueuedTask {
   taskId: string
   workspaceRoot: string
   trigger: ScheduledRunTrigger
+  /** The slot a timed run was queued for; null for a manual run. */
+  dueAt: number | null
 }
 
 export interface TaskRunOutcome {
@@ -79,7 +81,12 @@ export class TaskScheduler {
       const decision = evaluateDueTask(task, currentMs)
       if (decision.action === 'wait') continue
       if (decision.action === 'run') {
-        this.enqueue({ taskId: task.id, workspaceRoot, trigger: decision.trigger })
+        this.enqueue({
+          taskId: task.id,
+          workspaceRoot,
+          trigger: decision.trigger,
+          dueAt: task.nextRunAt,
+        })
         continue
       }
       this.options.store.advanceSchedule(
@@ -102,7 +109,7 @@ export class TaskScheduler {
     if (!task || task.workspaceRoot !== workspaceRoot) {
       throw new Error('Scheduled task not found')
     }
-    this.enqueue({ taskId, workspaceRoot, trigger: 'manual' })
+    this.enqueue({ taskId, workspaceRoot, trigger: 'manual', dueAt: null })
     void this.drain()
     return task
   }
@@ -125,7 +132,10 @@ export class TaskScheduler {
     if (index === -1) return
     const item = this.queue.splice(index, 1)[0]
     const task = this.options.store.get(item.taskId)
-    if (!task || task.workspaceRoot !== workspaceRoot) {
+    // A timed run that was paused or rescheduled while it waited is no longer owed;
+    // check() evaluates the task afresh. Waiting past the grace period alone keeps it.
+    const stale = item.trigger !== 'manual' && (!task?.enabled || task.nextRunAt !== item.dueAt)
+    if (!task || task.workspaceRoot !== workspaceRoot || stale) {
       void this.drain()
       return
     }

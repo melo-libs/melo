@@ -1174,5 +1174,73 @@ describe('kept harness sessions', () => {
       await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
       expect(factory).toHaveBeenCalledOnce()
     })
+
+    it('tells the conversation only about runs that succeeded, and only the latest few', async () => {
+      const view = service.create(root, 'claude')
+      service.send(view.conversation.id, 'Casual chat about coffee', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+      const outcomes: string[] = []
+      const onFinish = (outcome: { status: string }) => outcomes.push(outcome.status)
+      taskFactory.mockImplementationOnce(async (value) => ({
+        prompt: async () => {
+          value.onEvent({ type: 'text', text: 'Half a sentence before the' })
+          throw new Error('Harness lost')
+        },
+        close: closeTaskSession,
+        closed: false,
+      }))
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, { onFinish })
+      await vi.waitFor(() => expect(outcomes).toEqual(['failed']))
+      for (let run = 1; run <= 5; run++) {
+        taskFactory.mockImplementationOnce(async (value) => ({
+          prompt: async () => value.onEvent({ type: 'text', text: `Run ${run} done.` }),
+          close: closeTaskSession,
+          closed: false,
+        }))
+        service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, { onFinish })
+        await vi.waitFor(() => expect(outcomes).toHaveLength(run + 1))
+      }
+
+      service.send(view.conversation.id, 'Back to chat', {})
+      await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2))
+      const sent = prompt.mock.calls[1][0]
+      expect(sent).not.toContain('Half a sentence')
+      expect(sent).not.toContain('Run 1 done.')
+      expect(sent).toContain('Run 2 done.')
+      expect(sent).toContain('Run 5 done.')
+    })
+
+    it('leaves the conversation session alone when a scheduled run is stopped while connecting', async () => {
+      const view = service.create(root, 'claude')
+      service.send(view.conversation.id, 'Casual chat about coffee', {})
+      await vi.waitFor(() => expect(view.status).toBe('idle'))
+
+      taskFactory.mockImplementationOnce(
+        (value) =>
+          new Promise((_resolve, reject) =>
+            value.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          ),
+      )
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, {})
+      await vi.waitFor(() => expect(taskFactory).toHaveBeenCalledOnce())
+      await service.cancel(view.conversation.id, 'expired', false)
+      expect(closeSession).not.toHaveBeenCalled()
+    })
+
+    it('still stops the task process when closing the task session fails', async () => {
+      const view = service.create(root, 'claude')
+      closeTaskSession.mockRejectedValueOnce(new Error('close failed'))
+      const outcomes: string[] = []
+      service.sendScheduled(view.conversation.id, 'Organize Inbox', meta, {
+        onFinish: (outcome) => outcomes.push(outcome.status),
+      })
+      await vi.waitFor(() => expect(taskFactory.close).toHaveBeenCalledOnce())
+    })
+
+    it('stops the task process on suspend', async () => {
+      await service.suspend()
+      expect(taskFactory.close).toHaveBeenCalledOnce()
+    })
   })
 })

@@ -20,7 +20,8 @@ macOS notifications.
 - **Isolated execution context.** Each scheduled run starts a session of its own,
   in a second Harness process, containing only Shared Memory and the task prompt.
   The conversation's interactive session is left untouched and keeps its context;
-  on the user's next turn it is told the run's final answer, not its steps.
+  on the user's next turn it is told the run's final answer, not its steps
+  (successful runs only, the latest four).
 
 ## Architecture
 
@@ -136,6 +137,8 @@ standard process trace, file change cards, Undo controls, and reply layout.
 - **Queue serialization:** if `AgentService.running` is `true` or workspace
   suspensions are active, due tasks enqueue deduplicated by `taskId` and drain one
   at a time as soon as the service returns to idle.
+  A queued timed run is dropped if the task is paused or rescheduled before it
+  starts; one that only waited past the grace window still runs.
 - **Failure and stop behavior:** auth, network, or runtime failures record
   `lastStatus = 'failed'` and leave an actionable error card in the timeline
   without tight retry loops. Active scheduled runs can be stopped from the

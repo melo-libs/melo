@@ -14,7 +14,7 @@ import type {
 import type { AgentRuntime, RuntimeFactory, RuntimeEvent } from './agentTypes'
 import { ConversationStore } from './storage/conversationStore'
 import { MemoryService } from './storage/memory'
-import { assembleContext, type ScheduledResult } from './context'
+import { assembleContext, MAX_SCHEDULED_RESULTS, type ScheduledResult } from './context'
 import type { AttachmentReceipt } from '../../shared/agentAttachments'
 import { APPROVAL_TIMEOUT_MS, ApprovalUnavailableError } from './approval'
 
@@ -503,9 +503,13 @@ export class AgentService {
         if (options?.scheduled) {
           const runtime = live.taskRuntime
           live.taskRuntime = null
-          await runtime?.close()
-          // The task's process has no later turn to stay warm for.
-          if (this.createTaskRuntime !== this.createRuntime) await this.createTaskRuntime.close?.()
+          try {
+            await runtime?.close()
+          } finally {
+            // The task's process has no later turn to stay warm for.
+            if (this.createTaskRuntime !== this.createRuntime)
+              await this.createTaskRuntime.close?.()
+          }
         }
       } finally {
         const outcome: 'succeeded' | 'failed' | 'stopped' = stopped
@@ -518,12 +522,16 @@ export class AgentService {
         live.unattended = false
         live.view.allowChanges = false
         // The conversation's session did not see this run; its next turn is told the outcome.
-        if (options?.scheduled && live.runtime) {
+        // A failed or stopped run has no final answer, only wherever its output broke off.
+        if (options?.scheduled && live.runtime && outcome === 'succeeded') {
           const answer = live.view.messages
             .slice(live.view.messages.indexOf(submitted) + 1)
             .findLast((message) => message.role === 'assistant' && message.content)
           if (answer)
-            live.taskResults.push({ name: options.scheduled.taskName, answer: answer.content })
+            live.taskResults = [
+              ...live.taskResults,
+              { name: options.scheduled.taskName, answer: answer.content },
+            ].slice(-MAX_SCHEDULED_RESULTS)
         }
         if (live.view.status !== 'error') live.view.status = 'idle'
         this.emit(live, true)
@@ -792,6 +800,8 @@ export class AgentService {
       await live.completion
       return
     }
+    // A scheduled run still opening its session has no taskRuntime yet.
+    const scheduled = live.unattended
     live.permission?.(approvalStatus)
     live.turn.abort()
     // Aborting asks the Harness to stop and keeps the session. An agent that ignores
@@ -807,7 +817,7 @@ export class AgentService {
     clearTimeout(grace)
     if (!stopped) {
       // The turn's own cleanup releases a scheduled run's session once it is closed.
-      if (live.taskRuntime) await live.taskRuntime.close()
+      if (scheduled) await live.taskRuntime?.close()
       else {
         await live.runtime?.close()
         live.runtime = null
@@ -827,7 +837,11 @@ export class AgentService {
       }),
     )
     this.live.clear()
-    await this.createRuntime.close?.()
+    try {
+      if (this.createTaskRuntime !== this.createRuntime) await this.createTaskRuntime.close?.()
+    } finally {
+      await this.createRuntime.close?.()
+    }
   }
 
   private emit(live: LiveConversation, persist = false): void {

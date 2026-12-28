@@ -166,6 +166,62 @@ describe('TaskScheduler', () => {
     }
   })
 
+  it('drops a queued run that was paused or rescheduled while it waited', async () => {
+    let clock = new Date(2026, 11, 22, 8, 55, 0).getTime()
+    const { store } = createFixture(clock)
+    try {
+      const input = (name: string) => ({
+        name,
+        prompt: 'Summarize today',
+        schedule: { kind: 'daily' as const, hour: 9, minute: 0 },
+        missedPolicy: 'skip' as const,
+        enabled: true,
+      })
+      const paused = store.save('/notes', input('Paused'), clock)
+      const moved = store.save('/notes', input('Moved'), clock)
+      const waiting = store.save('/notes', input('Waiting'), clock)
+      let busy = true
+      const launched: string[] = []
+      const scheduler = new TaskScheduler({
+        store,
+        activeWorkspace: () => '/notes',
+        isBusy: () => busy,
+        canRun: () => true,
+        launch: async (task, trigger, onFinish) => {
+          launched.push(`${task.name}:${trigger}`)
+          onFinish({ status: 'succeeded', error: null })
+          return { conversationId: 'c1', triggerMessageId: 'm1' }
+        },
+        onTasksChanged: () => {},
+        now: () => clock,
+      })
+
+      // 09:00: all three are due and wait behind a busy Agent.
+      clock = new Date(2026, 11, 22, 9, 0, 0).getTime()
+      scheduler.check()
+      store.setEnabled(paused.id, '/notes', false, clock)
+      store.save(
+        '/notes',
+        { ...input('Moved'), id: moved.id, schedule: { kind: 'daily', hour: 18, minute: 0 } },
+        clock,
+      )
+
+      // 09:20: the Agent is free. Only the untouched task runs, late but not skipped.
+      clock = new Date(2026, 11, 22, 9, 20, 0).getTime()
+      busy = false
+      scheduler.onIdle()
+      await vi.waitFor(() => expect(launched).toEqual(['Waiting:scheduled']))
+      scheduler.check()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(launched).toEqual(['Waiting:scheduled'])
+      expect(store.get(paused.id)?.enabled).toBe(false)
+      expect(store.get(moved.id)?.nextRunAt).toBe(new Date(2026, 11, 22, 18, 0, 0).getTime())
+      expect(store.get(waiting.id)?.nextRunAt).toBe(new Date(2026, 11, 23, 9, 0, 0).getTime())
+    } finally {
+      store.close()
+    }
+  })
+
   it('keeps a run that was still queued when Melo quit', async () => {
     let clock = new Date(2026, 11, 22, 8, 55, 0).getTime()
     const { store } = createFixture(clock)
