@@ -1218,6 +1218,7 @@ export const zhCN: LocaleDict = {
     createNoteBtn: '创建笔记',
     emptyNote: '空笔记',
     openNote: '打开笔记',
+    modifierClickToOpen: '{{modifier}} 点击打开',
   },
   outline: {
     outline: '目录',
