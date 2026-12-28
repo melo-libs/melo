@@ -1707,6 +1707,25 @@ details.agent-tool {
     color: var(--ink);
   }
 }
+.agent-history-more {
+  align-self: center;
+  margin: 4px 0 12px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--ink-2);
+  font: 12px/20px var(--font-sans);
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    background: var(--paper-2);
+    color: var(--ink);
+  }
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+}
 .agent-latest {
   align-self: center;
   flex-shrink: 0;

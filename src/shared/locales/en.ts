@@ -156,6 +156,8 @@ export const en = {
       cancelled: 'This operation was stopped before approval. This operation was not executed.',
     },
     searchHistory: 'Search chat history',
+    loadEarlier: 'Load earlier messages',
+    loadingEarlier: 'Loading earlier messages…',
     searchPlaceholder: 'Search chat history…',
     clearSearch: 'Clear search',
     searchHint: 'Search something we discussed before.',
