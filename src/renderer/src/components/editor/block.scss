@@ -354,7 +354,7 @@ body.melo-dragging .melo-dropcursor {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--ink-4);
+  color: var(--heading-marker);
   transition: opacity 150ms var(--ease);
 }
 .ed-prose .ProseMirror > h1::before {

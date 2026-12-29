@@ -38,6 +38,9 @@
   --ink-2: oklch(0.435 0.011 250);
   --ink-3: oklch(0.56 0.009 250);
   --ink-4: oklch(0.69 0.007 250);
+  /* Gutter H1–H6 tags only: a step fainter than --ink-4 so the tag recedes
+     behind the heading yet still reads when you look for the level. */
+  --heading-marker: oklch(0.78 0.006 250);
   --hairline: oklch(0.9 0 0);
   --hairline-2: oklch(0.858 0 0);
   --hairline-3: oklch(0.922 0 0);
@@ -152,6 +155,7 @@
   --ink-2: oklch(0.852 0.006 250);
   --ink-3: oklch(0.66 0.008 250);
   --ink-4: oklch(0.538 0.007 250);
+  --heading-marker: oklch(0.45 0.007 250);
   --hairline: oklch(0.322 0.008 250);
   --hairline-2: oklch(0.38 0.009 250);
   --hairline-3: oklch(0.29 0.007 250);
