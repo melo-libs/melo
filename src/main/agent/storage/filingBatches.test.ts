@@ -91,6 +91,16 @@ it('hydrates the entire filing on every history page without changing pagination
     for (let index = 0; index < 80; index++)
       applied(store, conversation, batch, `change-${index}`, index < 60 ? 'create-folder' : 'move')
     store.finishFiling(batch, 'completed')
+    // Follow with enough visible messages that the filing still spans a page boundary.
+    store.save(
+      conversation,
+      Array.from({ length: 20 }, (_, index) => ({
+        id: `later-${index}`,
+        role: 'user' as const,
+        content: `Later ${index}`,
+        createdAt: Date.now() + index,
+      })),
+    )
     const page = store.history()
     expect(page.messages).toHaveLength(60)
     expect(page.messages.filter((message) => message.filing)).toHaveLength(1)
@@ -101,7 +111,7 @@ it('hydrates the entire filing on every history page without changing pagination
     })
     expect(page.messages.find((message) => message.filing)!.filing!.changes).toHaveLength(80)
     const older = store.history({ before: page.messages[0].sequence })
-    expect(older.messages).toHaveLength(21)
+    expect(older.messages).toHaveLength(41)
     expect(older.messages.find((message) => message.filing)!.filing!.id).toBe(batch)
     expect(older.messages.at(-1)!.sequence).toBeLessThan(page.messages[0].sequence)
     expect(

@@ -6,12 +6,14 @@ import type { AgentContext } from '@shared/types/agent'
 import { IpcChannels } from '@shared/types/ipc'
 import {
   agentCommand,
+  agentHistoryAtom,
   agentMessagesAtom,
   agentEntrySeenAtom,
   openAgent,
   agentPanelModeAtom,
   agentPanelWidthAtom,
 } from '../../store/agent'
+import { appStore } from '../../store/appStore'
 import { agentDockWidth, AGENT_DOCK_MIN } from '../../lib/agentPanelLayout'
 import { openWorkspaceFile } from '../../lib/documentLinks'
 import { agentFilePath } from './agentFiles'
@@ -56,7 +58,8 @@ export const AgentWindow = ({
     [showSchedules, setShowSchedules] = useState(false),
     [showLatest, setShowLatest] = useState(false),
     [headerScrolling, setHeaderScrolling] = useState(false),
-    [highlight, setHighlight] = useState<string | null>(null)
+    [highlight, setHighlight] = useState<string | null>(null),
+    [pagingDirection, setPagingDirection] = useState<'before' | 'after' | null>(null)
   const [draggingFiles, setDraggingFiles] = useState(false)
   const {
     state,
@@ -127,7 +130,8 @@ export const AgentWindow = ({
     scrollTop = useRef(0),
     nearBottom = useRef(true),
     paging = useRef(false),
-    prepend = useRef<{ height: number; top: number } | null>(null),
+    autoLoadedBefore = useRef<number | null>(null),
+    prepend = useRef<{ height: number; top: number; oldest: number } | null>(null),
     jump = useRef<string | null>(null),
     headerIdle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const messages = useAtomValue(agentMessagesAtom)
@@ -196,10 +200,14 @@ export const AgentWindow = ({
       return
     }
     if (prepend.current) {
-      el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height
-      prepend.current = null
+      if (history?.messages[0]?.sequence !== prepend.current.oldest) {
+        el.scrollTop = prepend.current.top + el.scrollHeight - prepend.current.height
+        scrollTop.current = el.scrollTop
+        prepend.current = null
+      }
     } else el.scrollTop = nearBottom.current ? el.scrollHeight : scrollTop.current
   }, [
+    history,
     messages,
     view?.status,
     searching,
@@ -270,15 +278,58 @@ export const AgentWindow = ({
       direction === 'before' ? history.messages[0]?.sequence : history.messages.at(-1)?.sequence
     if (!cursor) return
     paging.current = true
+    setPagingDirection(direction)
     if (direction === 'before' && scroll.current)
-      prepend.current = { height: scroll.current.scrollHeight, top: scroll.current.scrollTop }
+      prepend.current = {
+        height: scroll.current.scrollHeight,
+        top: scroll.current.scrollTop,
+        oldest: cursor,
+      }
     try {
-      if (!(await loadHistory({ [direction]: cursor }))) prepend.current = null
+      const ok = await loadHistory({ [direction]: cursor })
+      if (!ok) prepend.current = null
     } finally {
+      if (
+        prepend.current?.oldest === cursor &&
+        appStore.get(agentHistoryAtom)?.messages[0]?.sequence === cursor
+      )
+        prepend.current = null
       paging.current = false
+      setPagingDirection(null)
     }
   }
+  const loadPageRef = useRef(loadPage)
+  loadPageRef.current = loadPage
+  useEffect(() => {
+    autoLoadedBefore.current = null
+  }, [root])
+  useEffect(() => {
+    const el = scroll.current
+    if (
+      !el ||
+      el.clientHeight === 0 ||
+      collapsed ||
+      searching ||
+      showSchedules ||
+      !history?.hasOlder ||
+      paging.current ||
+      pagingDirection !== null ||
+      jump.current ||
+      prepend.current
+    )
+      return
+    const oldest = history.messages[0]?.sequence
+    if (!oldest || oldest === autoLoadedBefore.current) return
+    // A page full of collapsed tool steps can leave the transcript unscrollable
+    // or stuck at scrollTop = 0, where onScroll will never fire again.
+    const needsFill = el.scrollHeight <= el.clientHeight + 48
+    const stuckAtTop = !nearBottom.current && el.scrollTop < 48
+    if (!needsFill && !stuckAtTop) return
+    autoLoadedBefore.current = oldest
+    void loadPageRef.current('before')
+  }, [history, messages, collapsed, searching, showSchedules, pagingDirection, docked, dockWidth])
   const openMessage = async (id: string) => {
+    autoLoadedBefore.current = null
     jump.current = id
     if (!(await loadHistory({ around: id }))) {
       jump.current = null
@@ -300,6 +351,7 @@ export const AgentWindow = ({
     })
   }, [])
   const returnLatest = async () => {
+    autoLoadedBefore.current = null
     nearBottom.current = true
     setShowLatest(false)
     if (await loadHistory())
@@ -467,6 +519,16 @@ export const AgentWindow = ({
               <div
                 className={`agent-transcript${!messages.length ? ' agent-transcript-empty' : ''}`}
               >
+                {history?.hasOlder && (
+                  <button
+                    type="button"
+                    className="agent-history-more"
+                    disabled={pagingDirection === 'before'}
+                    onClick={() => void loadPage('before')}
+                  >
+                    {t(pagingDirection === 'before' ? 'agent.loadingEarlier' : 'agent.loadEarlier')}
+                  </button>
+                )}
                 <AgentTranscript
                   messages={messages}
                   running={running}

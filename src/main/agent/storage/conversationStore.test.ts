@@ -76,6 +76,78 @@ it('pages one timeline across existing conversations and locates older search re
   }
 })
 
+it('scans past collapsed tool and reasoning bursts when paging history and caps runaway scans', () => {
+  const store = new ConversationStore(':memory:')
+  try {
+    const conversation = store.create('/notes', 'claude')
+    let at = 1
+    const buildTurn = (turn: number, toolCount: number) => [
+      { id: `u-${turn}`, role: 'user' as const, content: `Question ${turn}`, createdAt: at++ },
+      ...Array.from({ length: toolCount }, (_, index) => ({
+        id: `t-${turn}-${index}`,
+        role: 'tool' as const,
+        content: 'melo_search',
+        toolStatus: 'completed' as const,
+        createdAt: at++,
+      })),
+      {
+        id: `thought-${turn}`,
+        role: 'assistant' as const,
+        content: '',
+        thought: { text: 'Thinking…', durationMs: 120 },
+        createdAt: at++,
+      },
+      { id: `a-${turn}`, role: 'assistant' as const, content: `Answer ${turn}`, createdAt: at++ },
+    ]
+    store.save(conversation, [
+      ...buildTurn(1, 0),
+      ...buildTurn(2, 0),
+      ...buildTurn(3, 70),
+      ...buildTurn(4, 70),
+      ...buildTurn(5, 70),
+      ...buildTurn(6, 70),
+      ...buildTurn(7, 70),
+    ])
+
+    const tail = store.history()
+    const visibleTail = tail.messages.filter(
+      (message) => message.role === 'user' || (message.role === 'assistant' && message.content),
+    )
+    expect(visibleTail.length).toBeGreaterThanOrEqual(8)
+    expect(tail.messages.some((message) => message.id === 'u-4')).toBe(true)
+    expect(tail.hasOlder).toBe(true)
+
+    const older = store.history({ before: tail.messages[0].sequence })
+    expect(older.messages.some((message) => message.id === 'u-1')).toBe(true)
+    expect(older.hasOlder).toBe(false)
+
+    // Jumping to an answer preceded by 70 tool rows still includes its question.
+    const around = store.history({ around: 'a-4' })
+    expect(around.messages.some((message) => message.id === 'u-4')).toBe(true)
+    expect(around.messages.some((message) => message.id === 'a-4')).toBe(true)
+
+    // Even a pathological burst of >600 tool rows stays bounded per page and continues cleanly.
+    const capped = store.create('/capped', 'claude')
+    store.save(capped, [
+      { id: 'before-storm', role: 'user', content: 'Earlier question', createdAt: at++ },
+      ...Array.from({ length: 650 }, (_, index) => ({
+        id: `storm-${index}`,
+        role: 'tool' as const,
+        content: 'melo_search',
+        toolStatus: 'completed' as const,
+        createdAt: at++,
+      })),
+    ])
+    const stormTail = store.history()
+    expect(stormTail.messages).toHaveLength(600)
+    expect(stormTail.hasOlder).toBe(true)
+    const stormOlder = store.history({ before: stormTail.messages[0].sequence })
+    expect(stormOlder.messages.some((message) => message.id === 'before-storm')).toBe(true)
+  } finally {
+    store.close()
+  }
+})
+
 it('indexes English and Chinese history and removes deleted messages from recall', () => {
   const store = new ConversationStore(':memory:')
   try {

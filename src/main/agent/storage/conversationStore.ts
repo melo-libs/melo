@@ -96,6 +96,14 @@ function legacyOperation(
   return { kind: 'native', title: approval.title, detail: approval.detail }
 }
 
+const HISTORY_PAGE_ROWS = 60
+const HISTORY_MIN_VISIBLE = 8
+const HISTORY_MAX_ROWS = 600
+
+function isVisibleHistoryRow(row: StoredMessage): boolean {
+  return row.role === 'user' || (row.role === 'assistant' && row.content !== '')
+}
+
 type StoredMessage = AgentHistoryMessage & { filingId?: string }
 
 export class ConversationStore {
@@ -431,6 +439,31 @@ export class ConversationStore {
     }))
   }
 
+  private historyPage(
+    direction: 'before' | 'after',
+    cursor: number,
+    pageRows = HISTORY_PAGE_ROWS,
+    minVisible = HISTORY_MIN_VISIBLE,
+  ): StoredMessage[] {
+    const order = direction === 'after' ? 'ASC' : 'DESC'
+    const op = direction === 'after' ? '>' : '<'
+    const rows: StoredMessage[] = []
+    let visible = 0
+    let nextCursor = cursor
+    // Tool steps and reasoning-only rows fold into one summary line per turn.
+    // Keep scanning in bounded batches until a page carries visible messages.
+    while (rows.length < HISTORY_MAX_ROWS) {
+      const batchSize = Math.min(pageRows, HISTORY_MAX_ROWS - rows.length)
+      const batch = this.historyRows(`m.rowid ${op} ?`, [nextCursor], order, batchSize)
+      if (!batch.length) break
+      rows.push(...batch)
+      for (const row of batch) if (isVisibleHistoryRow(row)) visible++
+      nextCursor = batch.at(-1)!.sequence
+      if (batch.length < batchSize || visible >= minVisible) break
+    }
+    return direction === 'after' ? rows : rows.reverse()
+  }
+
   history(options: { before?: number; after?: number; around?: string } = {}): AgentHistoryPage {
     let messages: AgentHistoryMessage[]
     if (options.around) {
@@ -439,18 +472,11 @@ export class ConversationStore {
         .get(options.around) as { sequence: number } | undefined
       if (!target) throw new Error('AGENT_MESSAGE_UNAVAILABLE')
       messages = [
-        ...this.historyRows('m.rowid < ?', [target.sequence], 'DESC', 25).reverse(),
-        ...this.historyRows('m.rowid >= ?', [target.sequence], 'ASC', 35),
+        ...this.historyPage('before', target.sequence, 25, 4),
+        ...this.historyPage('after', target.sequence - 1, 35, 4),
       ]
-    } else if (options.after !== undefined)
-      messages = this.historyRows('m.rowid > ?', [options.after], 'ASC', 60)
-    else
-      messages = this.historyRows(
-        'm.rowid < ?',
-        [options.before ?? Number.MAX_SAFE_INTEGER],
-        'DESC',
-        60,
-      ).reverse()
+    } else if (options.after !== undefined) messages = this.historyPage('after', options.after)
+    else messages = this.historyPage('before', options.before ?? Number.MAX_SAFE_INTEGER)
     const first = messages[0]?.sequence,
       last = messages.at(-1)?.sequence
     return {

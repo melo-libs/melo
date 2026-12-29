@@ -149,6 +149,8 @@ export const zhCN: LocaleDict = {
       cancelled: '确认前已停止，未执行此操作。',
     },
     searchHistory: '搜索聊天记录',
+    loadEarlier: '加载更早记录',
+    loadingEarlier: '正在加载更早记录…',
     searchPlaceholder: '搜索聊天记录…',
     clearSearch: '清除搜索',
     searchHint: '搜索以前聊过的内容。',
