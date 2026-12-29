@@ -198,7 +198,7 @@ body.melo-dragging .melo-dropcursor {
   font-family: var(--font-reading);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  color: var(--ink);
+  color: var(--ink-body);
   /* Clipped articles carry long URLs / identifiers that would overflow. */
   overflow-wrap: break-word;
   /* Extend the editable surface left under the drag-handle gutter so a
