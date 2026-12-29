@@ -17,7 +17,7 @@
   margin: 0 auto;
   padding: 54px var(--page-inset) 240px;
   font-family: var(--font-reading);
-  color: var(--ink);
+  color: var(--ink-body);
 }
 .ed-page[data-has-clip] {
   /* The source banner already establishes the page entrance; the default
@@ -73,13 +73,11 @@
   gap: 3px;
   color: var(--accent);
   font-weight: 500;
-  text-decoration: underline;
-  text-decoration-color: var(--accent-line);
+  text-decoration: none;
   text-underline-offset: 3px;
-  transition: text-decoration-color 120ms var(--ease);
 }
 .ed-clip-orig:hover {
-  text-decoration-color: var(--accent);
+  text-decoration: underline;
 }
 .ed-clip-arrow {
   font-size: 13px;
@@ -200,7 +198,7 @@ body.melo-dragging .melo-dropcursor {
   font-family: var(--font-reading);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  color: var(--ink);
+  color: var(--ink-body);
   /* Clipped articles carry long URLs / identifiers that would overflow. */
   overflow-wrap: break-word;
   /* Extend the editable surface left under the drag-handle gutter so a
@@ -285,33 +283,38 @@ body.melo-dragging .melo-dropcursor {
   font-weight: 600;
   line-height: calc(var(--fs-body) * 2.25);
   letter-spacing: -0.01em;
-  margin: 0 0 var(--fs-body);
+  color: var(--ink);
+  margin: 0 0 calc(var(--fs-body) * 1.25);
 }
 
-/* Headings follow the selected reading face. Only the top margin is set:
-   the gap below a heading comes from the next block's own top
-   margin (sibling margins collapse, so a smaller bottom value here
-   would be silently swallowed anyway). */
+/* Headings follow the selected reading face. Top margins open a clear break
+   from the previous section while the immediate follower sits tighter below,
+   anchoring each heading to the content it introduces (~3:1 on H2). */
 .ed-prose .ProseMirror h1 {
   font-size: var(--fs-h1);
   font-weight: 600;
   line-height: calc(var(--fs-body) * 2.25);
   letter-spacing: -0.01em;
-  margin-top: calc(var(--fs-body) * 2.25);
+  color: var(--ink);
+  margin-top: calc(var(--fs-body) * 2.5);
 }
 .ed-prose .ProseMirror h2 {
   font-size: var(--fs-h2);
   font-weight: 600;
   line-height: calc(var(--fs-body) * 2);
   letter-spacing: -0.005em;
-  margin-top: calc(var(--fs-body) * 1.75);
+  color: var(--ink);
+  margin-top: calc(var(--fs-body) * 2.25);
 }
 .ed-prose .ProseMirror h3 {
   font-size: var(--fs-h3);
   font-weight: 600;
   line-height: calc(var(--fs-body) * 1.625);
-  margin-top: calc(var(--fs-body) * 1.5);
+  margin-top: calc(var(--fs-body) * 1.75);
   color: var(--ink-2);
+}
+.ed-prose .ProseMirror > :is(h2, h3) + :is(p, ul, ol) {
+  margin-top: calc(var(--fs-body) * 0.75);
 }
 /* h4–h6 sit at body size; weight + an ink step per level keep the
    hierarchy visible in exports too, where the gutter markers don't exist. */
@@ -320,6 +323,7 @@ body.melo-dragging .melo-dropcursor {
   font-weight: 600;
   line-height: calc(var(--fs-body) * 1.75);
   margin-top: calc(var(--fs-body) * 1.25);
+  color: var(--ink);
 }
 .ed-prose .ProseMirror h5 {
   color: var(--ink-2);
@@ -350,7 +354,7 @@ body.melo-dragging .melo-dropcursor {
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
-  color: var(--ink-4);
+  color: var(--heading-marker);
   transition: opacity 150ms var(--ease);
 }
 .ed-prose .ProseMirror > h1::before {
@@ -414,7 +418,13 @@ body.melo-dragging .melo-dropcursor {
 }
 .ed-prose .ProseMirror ul:not([data-type='taskList']) li {
   position: relative;
-  margin: 0.25em 0;
+  margin: 0.625em 0;
+}
+.ed-prose .ProseMirror li > :is(ul, ol) {
+  margin-top: 0.375em;
+}
+.ed-prose .ProseMirror li :is(ul:not([data-type='taskList']), ol) li {
+  margin: 0.375em 0;
 }
 .ed-prose .ProseMirror ul:not([data-type='taskList']) li::before {
   content: '';
@@ -462,12 +472,12 @@ body.melo-dragging .melo-dropcursor {
   list-style: lower-roman;
 }
 .ed-prose .ProseMirror ol li {
-  margin: 0.25em 0;
+  margin: 0.625em 0;
 }
+/* Numbers match the body face and size, and sit one notch softer in ink
+   so long numbered lists guide the eye without competing with bold lead-ins. */
 .ed-prose .ProseMirror ol li::marker {
-  color: var(--ink-3);
-  font-family: var(--font-sans);
-  font-size: 0.875em;
+  color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -480,7 +490,7 @@ body.melo-dragging .melo-dropcursor {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  margin: 0.25em 0;
+  margin: 0.375em 0;
 }
 .ed-prose .ProseMirror ul[data-type='taskList'] li > label {
   flex-shrink: 0;
@@ -810,15 +820,12 @@ body.melo-dragging .melo-dropcursor {
   border: 1px solid var(--hairline);
   color: var(--ink);
 }
+/* Colour alone marks a link at rest. The hover underline lives with the
+   navigation cursor in links.scss: it shows only when a click would open. */
 .ed-prose .ProseMirror a {
   color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: var(--accent-line);
+  text-decoration: none;
   text-underline-offset: 3px;
-  transition: text-decoration-color 120ms var(--ease);
-}
-.ed-prose .ProseMirror a:hover {
-  text-decoration-color: var(--accent);
 }
 /* No horizontal padding (deviation from the design's `0 2px`): padding on an
    inline element adds layout width, so toggling the highlight reflowed the
@@ -828,7 +835,10 @@ body.melo-dragging .melo-dropcursor {
 .ed-prose .ProseMirror mark {
   background: var(--hl-mark);
   color: var(--ink);
+  padding: 2px 0;
   border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 /* Find & replace match highlights (decorations from FindBar) —

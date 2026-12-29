@@ -8,9 +8,9 @@
   --font-serif: 'Source Serif 4 Variable', 'Source Serif Pro', 'Noto Serif SC', Georgia, serif;
   --font-sans: 'Inter Variable', 'PingFang SC', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'SF Mono', Menlo, monospace;
-  --font-reading:
-    'Source Sans 3 Variable', 'Source Sans 3', 'PingFang SC', -apple-system, BlinkMacSystemFont,
-    sans-serif;
+  /* Note text shares the UI face: Inter's x-height sits level with PingFang,
+     so Latin words and digits do not look small next to hanzi. */
+  --font-reading: var(--font-sans);
 
   /* Type scale — editor body */
   /* Display ladder compressed one notch from the design's 40/32 (title/H1):
@@ -32,9 +32,15 @@
   --paper-2: oklch(0.97 0 0);
   --paper-3: oklch(0.945 0 0);
   --ink: oklch(0.22 0.013 250);
+  /* Slightly softer than --ink so dense reading prose stays calm while
+     headings and bold lead-ins stand out cleanly. */
+  --ink-body: oklch(0.285 0.012 250);
   --ink-2: oklch(0.435 0.011 250);
   --ink-3: oklch(0.56 0.009 250);
   --ink-4: oklch(0.69 0.007 250);
+  /* Gutter H1–H6 tags only: a step fainter than --ink-4 so the tag recedes
+     behind the heading yet still reads when you look for the level. */
+  --heading-marker: oklch(0.78 0.006 250);
   --hairline: oklch(0.9 0 0);
   --hairline-2: oklch(0.858 0 0);
   --hairline-3: oklch(0.922 0 0);
@@ -67,8 +73,8 @@
   --status-warning: #d98a00;
   --danger: oklch(0.5 0.18 25);
   --selection: oklch(0.8 0.075 262 / 0.42);
-  /* Highlighter lemon — v1.0.0's hue (#ffff00) with the glare taken out. */
-  --hl-mark: oklch(0.94 0.16 105 / 0.5);
+  /* Warm paper highlight — clear at a glance without neon stripe glare on multi-line spans. */
+  --hl-mark: oklch(0.945 0.115 98 / 0.52);
   /* Agent replies: a highlight among body text, softer than the editor's marker. */
   --hl-mark-soft: oklch(0.95 0.12 100 / 0.55);
   /* Find & replace — browser-native palette: yellow matches, orange
@@ -145,9 +151,11 @@
   --sidebar-bg: oklch(0.216 0.006 250);
   --sidebar-control-bg: var(--paper);
   --ink: oklch(0.95 0.004 250);
+  --ink-body: oklch(0.89 0.005 250);
   --ink-2: oklch(0.852 0.006 250);
   --ink-3: oklch(0.66 0.008 250);
   --ink-4: oklch(0.538 0.007 250);
+  --heading-marker: oklch(0.45 0.007 250);
   --hairline: oklch(0.322 0.008 250);
   --hairline-2: oklch(0.38 0.009 250);
   --hairline-3: oklch(0.29 0.007 250);
@@ -169,7 +177,7 @@
   --status-success: #52c58c;
   --status-warning: #f0b548;
   --danger: oklch(0.72 0.18 25);
-  --hl-mark: oklch(0.65 0.13 100 / 0.4);
+  --hl-mark: oklch(0.62 0.1 98 / 0.34);
   --hl-mark-soft: oklch(0.65 0.13 100 / 0.28);
   --find-match: oklch(0.55 0.12 105);
   --find-active: oklch(0.62 0.15 55);

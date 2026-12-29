@@ -227,6 +227,7 @@ const EXPORT_CSS = `
 .mermaid-error { color: #74777d; font-size: 12px; white-space: pre-wrap; }
 :root {
   --ink: #1f2023;
+  --ink-body: #2c2e33;
   --ink-2: #43464b;
   --ink-3: #74777d;
   --hairline: #e5e6e8;
@@ -235,10 +236,10 @@ const EXPORT_CSS = `
 * { box-sizing: border-box; }
 body {
   margin: 0;
-  color: var(--ink);
+  color: var(--ink-body);
   background: #fff;
-  font-family: 'Source Sans 3', 'Source Sans Pro', 'PingFang SC', 'Microsoft YaHei',
-    -apple-system, sans-serif;
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
   font-size: 16px;
   line-height: 1.75;
   -webkit-font-smoothing: antialiased;
@@ -250,19 +251,26 @@ body {
   overflow-wrap: break-word;
 }
 h1, h2, h3, h4 {
-  font-family: 'Source Serif 4', 'Source Serif Pro', Georgia, 'Songti SC', serif;
   font-weight: 600;
   line-height: 1.3;
   color: var(--ink);
 }
-h1 { font-size: 28px; margin: 36px 0 12px; }
-h2 { font-size: 24px; margin: 28px 0 10px; }
-h3 { font-size: 20px; margin: 24px 0 8px; }
+h1 { font-size: 28px; margin: 40px 0 16px; }
+h2 { font-size: 24px; margin: 36px 0 12px; }
+h3 { font-size: 20px; margin: 28px 0 12px; color: var(--ink-2); }
 h1.doc-title { margin-top: 0; }
 p { margin: 0 0 16px; }
-a { color: #2563eb; text-underline-offset: 2px; }
-strong { font-weight: 600; }
-mark { background: #fef3c0; padding: 0 2px; }
+a { color: #2563eb; text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 2px; }
+strong { font-weight: 600; color: var(--ink); }
+mark {
+  background: #fbf1c7;
+  color: var(--ink);
+  padding: 2px 0;
+  border-radius: 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 blockquote {
   margin: 16px 0;
   padding: 2px 0 2px 16px;
@@ -288,9 +296,17 @@ pre {
 }
 pre code { background: none; padding: 0; font-size: 13px; line-height: 1.6; }
 ul, ol { margin: 0 0 16px; padding-left: 24px; }
-li { margin: 4px 0; }
+ol { padding-left: 28px; }
+li { margin: 10px 0; }
+li li { margin: 6px 0; }
+/* Items wrap their text in <p>: without this the paragraph margin (16px)
+   decides the gap and the li values above never show. */
+li > p { margin: 0; }
+li > p + p { margin-top: 6px; }
+li > ul, li > ol { margin: 6px 0 0; }
+ol li::marker { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 ul[data-type='taskList'] { list-style: none; padding-left: 4px; }
-ul[data-type='taskList'] li { display: flex; gap: 8px; align-items: baseline; }
+ul[data-type='taskList'] li { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; }
 ul[data-type='taskList'] input { accent-color: #2563eb; }
 ul[data-type='taskList'] p, td p, th p { margin: 0; }
 table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 14px; }

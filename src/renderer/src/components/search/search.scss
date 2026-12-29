@@ -476,9 +476,7 @@
 /* Tiptap-rendered elements inside the preview */
 .pb-prev-md a {
   color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: var(--accent-soft);
-  text-underline-offset: 2px;
+  text-decoration: none;
   pointer-events: none;
 }
 .pb-prev-md a.wikilink {

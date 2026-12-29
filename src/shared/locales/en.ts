@@ -1365,6 +1365,7 @@ export const en = {
     createNoteBtn: 'Create note',
     emptyNote: 'Empty note',
     openNote: 'Open note',
+    modifierClickToOpen: '{{modifier}}-click to open',
   },
   outline: {
     outline: 'Contents',

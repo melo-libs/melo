@@ -1,5 +1,4 @@
 import '@fontsource-variable/source-serif-4/index.css'
-import '@fontsource-variable/source-sans-3/index.css'
 import '@fontsource-variable/inter/index.css'
 import '@fontsource-variable/jetbrains-mono/index.css'
 import 'katex/dist/katex.min.css'
