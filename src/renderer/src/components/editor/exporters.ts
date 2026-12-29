@@ -299,6 +299,11 @@ ul, ol { margin: 0 0 16px; padding-left: 24px; }
 ol { padding-left: 28px; }
 li { margin: 10px 0; }
 li li { margin: 6px 0; }
+/* Items wrap their text in <p>: without this the paragraph margin (16px)
+   decides the gap and the li values above never show. */
+li > p { margin: 0; }
+li > p + p { margin-top: 6px; }
+li > ul, li > ol { margin: 6px 0 0; }
 ol li::marker { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 ul[data-type='taskList'] { list-style: none; padding-left: 4px; }
 ul[data-type='taskList'] li { display: flex; gap: 8px; align-items: baseline; margin: 6px 0; }
